@@ -120,6 +120,12 @@ export function readStdin(): Record<string, any> {
 
 export function runHook(root: string, event: string): HookOut {
   const input = readStdin();
+  const log = process.env.HERO_FACTORY_HOOK_LOG;
+  if (log) {
+    // debugging aid: append each hook's input, one JSON line per call
+    const fs = process.getBuiltinModule('node:fs') as typeof import('node:fs');
+    fs.appendFileSync(log, JSON.stringify({ at: now(), event, input }) + '\n');
+  }
   switch (event) {
     case 'prompt':
       return hookPrompt(root);
