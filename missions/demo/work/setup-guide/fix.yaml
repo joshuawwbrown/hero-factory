@@ -1,0 +1,5 @@
+schema: fix/1
+responses:
+  - finding: 1
+    action: fixed
+    note: Steps 4-6 now say to use your own port in the printed line, the URL and the curl command; the hero ran the steps with port 4123 and saved and read a note.

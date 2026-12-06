@@ -1,0 +1,220 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { world, hf, git, KIT } from './helpers.ts';
+
+function booted(opts = { checks: false }) {
+  const { clones, origin, top } = world(1, opts);
+  const c = clones[0];
+  assert.equal(hf(c, ['new', 'h1', 'mission', '--done-when', 'done']).status, 0);
+  assert.equal(hf(c, ['boot', 'h1', '--request', 'x']).status, 0);
+  return { c, origin, top };
+}
+
+const hook = (c: string, ev: string, input: object, env = {}) => hf(c, ['hook', ev], env, JSON.stringify(input));
+
+test('Stop hook: blocks once when the human\'s message has no turn, then lets go', () => {
+  const { c } = booted();
+  assert.equal(hook(c, 'stop', {}).out, '', 'no prompt yet: nothing to record');
+  hook(c, 'prompt', { prompt: 'carry on' });
+  const r = hook(c, 'stop', { stop_hook_active: false });
+  assert.equal(JSON.parse(r.out).decision, 'block');
+  assert.match(JSON.parse(r.out).reason, /no turn recorded/);
+  assert.equal(hook(c, 'stop', { stop_hook_active: true }).out, '', 'never blocks twice in a row');
+  hf(c, ['turn', 'h1', '--asked', 'carry on', '--did', 'x', '--next', 'y']);
+  assert.equal(hook(c, 'stop', {}).out, '');
+});
+
+test('Stop hook: nudges a flush once when the transcript says the context is past 30%', () => {
+  const { c, top } = booted();
+  const t = join(top, 'transcript.jsonl');
+  writeFileSync(t, [JSON.stringify({ type: 'user', message: { content: 'hi' } }), JSON.stringify({ type: 'assistant', message: { usage: { input_tokens: 10, cache_read_input_tokens: 61_000, cache_creation_input_tokens: 500, output_tokens: 200 } } })].join('\n') + '\n');
+  const r = hook(c, 'stop', { transcript_path: t });
+  assert.match(JSON.parse(r.out).reason, /about 62k tokens, past the flush point \(60k\)/);
+  assert.equal(hook(c, 'stop', { transcript_path: t }).out, '', 'only once per session');
+  const small = hook(c, 'stop', { transcript_path: t }, { HERO_FACTORY_CONTEXT_TOKENS: '1000000' });
+  assert.equal(small.out, '');
+});
+
+test('Stop hook does nothing when no hero session is open', () => {
+  const { clones } = world(1);
+  assert.equal(hook(clones[0], 'stop', {}).out, '');
+});
+
+test('PreToolUse on Agent: writer needs a spec receipt, reviewer an execute receipt', () => {
+  const { c } = booted({ checks: true });
+  const T = 'missions/h1/work/t';
+  mkdirSync(join(c, T), { recursive: true });
+  const deny = (r: { out: string }) => JSON.parse(r.out).hookSpecificOutput;
+  assert.equal(hook(c, 'pre-agent', { tool_name: 'Agent', tool_input: { subagent_type: 'Explore', prompt: 'look' } }).out, '');
+  assert.match(deny(hook(c, 'pre-agent', { tool_input: { subagent_type: 'writer', prompt: 'do the thing' } })).permissionDecisionReason, /name its folder in the prompt/);
+  const w = deny(hook(c, 'pre-agent', { tool_input: { subagent_type: 'writer', prompt: `Make ${T}/spec.yaml` } }));
+  assert.equal(w.permissionDecision, 'deny');
+  assert.match(w.permissionDecisionReason, /No current spec receipt/);
+  hf(c, ['put', `${T}/spec.yaml`, JSON.stringify({ schema: 'spec/1', goal: 'Say hello in the docs.', outputs: ['docs/hi.md'], references: [], instructions: 'x', acceptance: ['The page says hello.'], checks: [] })]);
+  assert.equal(hf(c, ['check', 'spec', '--task', T]).status, 0);
+  assert.equal(hook(c, 'pre-agent', { tool_input: { subagent_type: 'writer', prompt: `Make ${T}/spec.yaml` } }).out, '');
+  assert.match(deny(hook(c, 'pre-agent', { tool_input: { subagent_type: 'reviewer', prompt: `Review ${T}/spec.yaml` } })).permissionDecisionReason, /No current execute receipt/);
+  mkdirSync(join(c, 'docs'));
+  writeFileSync(join(c, 'docs/hi.md'), 'hello\n');
+  assert.equal(hf(c, ['check', 'execute', '--task', T]).status, 0);
+  assert.equal(hook(c, 'pre-agent', { tool_input: { subagent_type: 'reviewer', prompt: `Review ${T}/spec.yaml` } }).out, '');
+  writeFileSync(join(c, 'docs/hi.md'), 'changed after the check\n');
+  assert.match(deny(hook(c, 'pre-agent', { tool_input: { subagent_type: 'reviewer', prompt: `Review ${T}/spec.yaml` } })).permissionDecisionReason, /differs from what check execute passed/);
+});
+
+test('SessionEnd flushes the open session; with none open it is silent', () => {
+  const { c, origin } = booted();
+  assert.equal(hook(c, 'session-end', { reason: 'other' }).status, 0);
+  assert.match(git(origin, 'show', 'heroes:missions/h1/journal/S-0001.yaml'), /closed_as: flushed/);
+  assert.equal(hook(c, 'session-end', {}).status, 0);
+});
+
+test('init: creates the heroes branch, turns on the git hooks', () => {
+  const { clones, origin } = world(1);
+  const c = clones[0];
+  const r = hf(c, ['init']);
+  assert.equal(r.status, 0, r.err);
+  assert.match(r.out, /Created and pushed the heroes branch/);
+  assert.match(git(origin, 'show', 'heroes:missions/README.md'), /hero records only/);
+  assert.equal(git(c, 'config', 'core.hooksPath'), '.githooks');
+  assert.match(hf(c, ['init']).out, /The heroes branch exists/);
+});
+
+function appRepo() {
+  const dir = mkdtempSync(join(tmpdir(), 'hf-app-'));
+  git(dir, 'init', '-q', '-b', 'main');
+  git(dir, 'config', 'user.name', 'T');
+  git(dir, 'config', 'user.email', 't@example.invalid');
+  writeFileSync(join(dir, 'AGENTS.md'), '# Our agents file\n');
+  mkdirSync(join(dir, '.claude'));
+  writeFileSync(join(dir, '.claude/settings.json'), JSON.stringify({ permissions: { allow: ['Bash(make test)'] }, hooks: { Stop: [{ hooks: [{ type: 'command', command: 'echo ours' }] }] } }));
+  mkdirSync(join(dir, 'checks/local/pr'), { recursive: true });
+  writeFileSync(join(dir, 'checks/local/pr/mine.sh'), 'exit 0\n');
+  git(dir, 'add', '-A');
+  git(dir, 'commit', '-q', '-m', 'app');
+  return dir;
+}
+
+test('install: copies the kit, merges settings, keeps the repo\'s AGENTS.md and checks/local; twice is the same', () => {
+  const app = appRepo();
+  const r = hf(app, ['install', app]);
+  assert.equal(r.status, 0, r.err);
+  for (const p of ['tools/hero-factory.ts', 'tools/hero-factory/cli.ts', 'checks/pr/secrets.ts', '.claude/skills/hero/SKILL.md', '.claude/agents/reviewer.md', 'playbooks/change.md', '.githooks/pre-push', '.github/workflows/hero-factory.yml', 'kit.yaml', 'HERO-FACTORY.md']) assert.ok(existsSync(join(app, p)), p);
+  assert.ok(!existsSync(join(app, 'tools/hero-factory/node_modules')));
+  assert.ok(!existsSync(join(app, 'tests')) && !existsSync(join(app, 'missions')));
+  assert.match(readFileSync(join(app, 'AGENTS.md'), 'utf8'), /^# Our agents file\n[\s\S]*follow HERO-FACTORY\.md/);
+  assert.equal(readFileSync(join(app, 'CLAUDE.md'), 'utf8'), '@HERO-FACTORY.md\n');
+  assert.equal(readFileSync(join(app, 'checks/local/pr/mine.sh'), 'utf8'), 'exit 0\n');
+  const s = JSON.parse(readFileSync(join(app, '.claude/settings.json'), 'utf8'));
+  assert.deepEqual(s.permissions.allow, ['Bash(make test)', 'Bash(node tools/hero-factory.ts *)', 'Bash(npx hero-factory *)']);
+  assert.equal(s.hooks.Stop.length, 2);
+  assert.ok(s.permissions.deny.includes('Bash(gh pr create *)'));
+  assert.match(readFileSync(join(app, '.gitignore'), 'utf8'), /^\/missions\/$/m);
+  assert.doesNotMatch(readFileSync(join(app, '.gitignore'), 'utf8'), /!\/missions/);
+  hf(app, ['install', app]);
+  const s2 = JSON.parse(readFileSync(join(app, '.claude/settings.json'), 'utf8'));
+  assert.deepEqual(s2, s);
+  assert.equal(readFileSync(join(app, 'CLAUDE.md'), 'utf8'), '@HERO-FACTORY.md\n');
+  assert.equal((readFileSync(join(app, '.gitignore'), 'utf8').match(/\/missions\//g) ?? []).length, 1);
+});
+
+test('update: kit files from upstream on a branch; checks/local and merged settings kept', () => {
+  // an "upstream" kit at version 0.2.0 with one changed check
+  const up = mkdtempSync(join(tmpdir(), 'hf-up-'));
+  cpSync(KIT, up, { recursive: true, filter: (s) => !/node_modules|[\\/]\.git([\\/]|$)|[\\/]dist([\\/]|$)/.test(s) });
+  writeFileSync(join(up, 'kit.yaml'), readFileSync(join(up, 'kit.yaml'), 'utf8').replace(/^version: .*$/m, 'version: 0.2.0'));
+  writeFileSync(join(up, 'checks/pr/file-size.ts'), readFileSync(join(up, 'checks/pr/file-size.ts'), 'utf8') + '// v0.2.0\n');
+  git(up, 'init', '-q', '-b', 'main');
+  git(up, 'add', '-A');
+  git(up, '-c', 'user.name=u', '-c', 'user.email=u@example.invalid', 'commit', '-q', '-m', 'kit 0.2.0');
+  const app = appRepo();
+  hf(app, ['install', app]);
+  git(app, 'add', '-A');
+  git(app, 'commit', '-q', '-m', 'install kit');
+  const r = hf(app, ['update', '--dry-run'], { HERO_FACTORY_UPSTREAM: up, HERO_FACTORY_BASE: 'main' });
+  assert.equal(r.status, 0, r.err);
+  assert.match(r.out, /Prepared hero-factory\/update-0\.2\.0-/);
+  const branch = git(app, 'branch', '--list', 'hero-factory/update-*').replace('*', '').trim();
+  const changed = git(app, 'diff', '--name-only', `main...${branch}`).split('\n');
+  assert.ok(changed.includes('checks/pr/file-size.ts'));
+  assert.ok(changed.includes('kit.yaml'));
+  assert.ok(!changed.some((f) => f.startsWith('checks/local/')));
+  assert.equal(git(app, 'rev-parse', '--abbrev-ref', 'HEAD'), 'main', 'back where it started');
+  const again = hf(app, ['update', '--dry-run'], { HERO_FACTORY_UPSTREAM: up, HERO_FACTORY_BASE: branch });
+  assert.match(again.out, /Already up to date/);
+});
+
+test('install --skill: a repo with its own hero skill keeps it; the kit\'s skill gets another name, and update keeps both', () => {
+  const app = appRepo();
+  mkdirSync(join(app, '.claude/skills/hero'), { recursive: true });
+  writeFileSync(join(app, '.claude/skills/hero/SKILL.md'), '---\nname: hero\ndescription: our own hero skill\n---\n');
+  git(app, 'add', '-A');
+  git(app, 'commit', '-q', '-m', 'own skill');
+  const refused = hf(app, ['install', app]);
+  assert.equal(refused.status, 1);
+  assert.match(refused.err, /--skill hero-factory/);
+  const r = hf(app, ['install', app, '--skill', 'hero-factory']);
+  assert.equal(r.status, 0, r.err);
+  assert.match(r.out, /hero-factory init/);
+  assert.equal(readFileSync(join(app, '.claude/skills/hero/SKILL.md'), 'utf8'), '---\nname: hero\ndescription: our own hero skill\n---\n');
+  const sk = readFileSync(join(app, '.claude/skills/hero-factory/SKILL.md'), 'utf8');
+  assert.match(sk, /^name: hero-factory$/m);
+  assert.match(sk, /`hero-factory new <id>: <mission>`/);
+  assert.doesNotMatch(sk, /`hero /);
+  const ky = readFileSync(join(app, 'kit.yaml'), 'utf8');
+  assert.match(ky, /^skill: hero-factory$/m);
+  assert.match(ky, /^  - \.claude\/skills\/hero-factory\/$/m);
+  assert.doesNotMatch(ky, /^  - \.claude\/skills\/hero\/$/m);
+  // the next install remembers the name without the flag
+  assert.equal(hf(app, ['install', app]).status, 0);
+  assert.ok(existsSync(join(app, '.claude/skills/hero-factory/SKILL.md')));
+  git(app, 'add', '-A');
+  git(app, 'commit', '-q', '-m', 'install kit');
+  // the page check reads phrases from the renamed skill
+  // (a chat line starting with the skill's name is not read as a CLI command; npx lines still are)
+  writeFileSync(join(app, 'README.md'), '# app\n\n```\nhero-factory new docs: fix the guide\nhero-factory docs\nnpx hero-factory install\nnpx hero-factory frobnicate\n```\n');
+  const page = hf(app, ['check', 'pr', '--', 'README.md']);
+  assert.match(page.out, /README\.md:7 \[unknown-command\] "frobnicate"/);
+  assert.equal((page.out.match(/pr\/page/g) ?? []).length, 1, page.out);
+  git(app, 'checkout', '-q', '--', '.');
+  // update from an upstream kit
+  const up = mkdtempSync(join(tmpdir(), 'hf-up-'));
+  cpSync(KIT, up, { recursive: true, filter: (s) => !/node_modules|[\\/]\.git([\\/]|$)|[\\/]dist([\\/]|$)/.test(s) });
+  writeFileSync(join(up, 'kit.yaml'), readFileSync(join(up, 'kit.yaml'), 'utf8').replace(/^version: .*$/m, 'version: 0.2.0'));
+  writeFileSync(join(up, '.claude/skills/hero/SKILL.md'), readFileSync(join(up, '.claude/skills/hero/SKILL.md'), 'utf8') + '\nNew in 0.2.0.\n');
+  git(up, 'init', '-q', '-b', 'main');
+  git(up, 'add', '-A');
+  git(up, '-c', 'user.name=u', '-c', 'user.email=u@example.invalid', 'commit', '-q', '-m', 'kit 0.2.0');
+  rmSync(join(app, 'README.md'), { force: true });
+  const u = hf(app, ['update', '--dry-run'], { HERO_FACTORY_UPSTREAM: up, HERO_FACTORY_BASE: 'main' });
+  assert.equal(u.status, 0, u.err);
+  const branch = git(app, 'branch', '--list', 'hero-factory/update-*').replace('*', '').trim();
+  const changed = git(app, 'diff', '--name-only', `main...${branch}`).split('\n');
+  assert.ok(changed.includes('.claude/skills/hero-factory/SKILL.md'), changed.join(' '));
+  assert.ok(!changed.some((f) => f.startsWith('.claude/skills/hero/')), 'the repo\'s own skill is untouched');
+  assert.match(git(app, 'show', `${branch}:.claude/skills/hero-factory/SKILL.md`), /^name: hero-factory$[\s\S]*New in 0\.2\.0/m);
+  assert.match(git(app, 'show', `${branch}:kit.yaml`), /^skill: hero-factory$/m);
+});
+
+test('install works from a kit that itself sits under node_modules (as it does from npm)', () => {
+  assert.equal(sh_(KIT, [join(KIT, 'scripts/build.ts')]).status, 0);
+  const top = mkdtempSync(join(tmpdir(), 'hf-npm-'));
+  const pkg = join(top, 'node_modules', 'hero-factory');
+  cpSync(KIT, pkg, { recursive: true, filter: (s) => !/[\\/]\.git([\\/]|$)/.test(s.slice(KIT.length)) });
+  const app = appRepo();
+  const r = sh_(app, [join(pkg, 'bin/hero-factory.js'), 'install', app]);
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(existsSync(join(app, 'tools/hero-factory/cli.ts')));
+  assert.ok(existsSync(join(app, 'checks/local/README.md')));
+  assert.ok(!existsSync(join(app, 'tools/hero-factory/node_modules')));
+  const v = sh_(app, [join(app, 'tools/hero-factory.ts'), 'version']);
+  assert.match(v.stdout, /^hero-factory \d+\.\d+\.\d+/);
+});
+
+function sh_(cwd: string, args: string[]) {
+  const cp = process.getBuiltinModule('node:child_process') as typeof import('node:child_process');
+  return cp.spawnSync(process.execPath, args, { cwd, encoding: 'utf8' });
+}

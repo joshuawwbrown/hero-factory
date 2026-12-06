@@ -1,0 +1,9 @@
+schema: receipt/1
+stage: research
+input_sha: e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+output_sha: dc9aeb494f61aff0bdce6e42079d70e8b41fb85ba2506657c4ff143f0f9b074e
+checks:
+  - check: research/sources
+    result: pass
+waived: []
+at: 2026-12-06T19:24:21+00:00

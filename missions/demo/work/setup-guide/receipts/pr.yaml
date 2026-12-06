@@ -1,0 +1,27 @@
+schema: receipt/1
+stage: pr
+input_sha: 4e6c7aa6b297f8bbd7ba29a4a08eefbd65e76a4184f00c1525a748233f91f509
+output_sha: e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+checks:
+  - check: pr/docs-touched
+    result: pass
+  - check: pr/file-size
+    result: pass
+  - check: pr/folder-width
+    result: pass
+  - check: pr/kit-paths
+    result: pass
+  - check: pr/no-merge-markers
+    result: pass
+  - check: pr/page
+    result: pass
+  - check: pr/scratch-files
+    result: pass
+  - check: pr/secrets
+    result: pass
+  - check: pr/test-beside
+    result: pass
+  - check: pr/todo-owner
+    result: pass
+waived: []
+at: 2026-12-06T19:25:39+00:00

@@ -1,0 +1,5 @@
+node_modules/
+.hero-factory/
+/missions/*
+!/missions/demo/
+dist/

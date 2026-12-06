@@ -1,0 +1,1 @@
+Q-001 answered (a); recorded D-001. done_when is now: A new user follows docs/setup.md from a fresh clone to a running tinynote without asking anyone.

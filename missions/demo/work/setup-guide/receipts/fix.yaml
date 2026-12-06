@@ -1,0 +1,13 @@
+schema: receipt/1
+stage: fix
+input_sha: ea12521e9ae1aee5a7c8a91874d609b2c34aa15c583680015fa1b15ce52629c4
+output_sha: 4e6c7aa6b297f8bbd7ba29a4a08eefbd65e76a4184f00c1525a748233f91f509
+checks:
+  - check: execute/outputs-only
+    result: pass
+  - check: execute/spec-commands
+    result: pass
+  - check: fix/fix-response
+    result: pass
+waived: []
+at: 2026-12-06T19:25:36+00:00

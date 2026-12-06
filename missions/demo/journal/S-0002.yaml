@@ -1,0 +1,15 @@
+schema: session/1
+id: S-0002
+hero: demo
+started: 2026-12-06T19:25:56+00:00
+request: hero demo
+ended: 2026-12-06T19:27:24+00:00
+closed_as: flushed
+turns:
+  - n: 1
+    at: 2026-12-06T19:27:23+00:00
+    asked: hero demo
+    did:
+      - Booted on a fresh clone; the briefing restored the plan, Q-002 and S-0001's last turns
+    links: []
+    next: Wait for Q-002, then open the PR

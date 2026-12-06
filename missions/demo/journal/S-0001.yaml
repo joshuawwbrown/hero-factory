@@ -1,0 +1,51 @@
+schema: session/1
+id: S-0001
+hero: demo
+started: 2026-12-06T19:21:35+00:00
+request: "hero new demo: rewrite our setup guide"
+ended: 2026-12-06T19:25:53+00:00
+closed_as: flushed
+turns:
+  - n: 1
+    at: 2026-12-06T19:21:43+00:00
+    asked: "hero new demo: rewrite our setup guide"
+    did:
+      - Created the hero and filed Q-001 (done when)
+      - "Read docs/setup.md: step 4 says 'configure it as usual' and nothing says which Node version"
+    links: []
+    next: Wait for the answer to Q-001
+  - n: 2
+    at: 2026-12-06T19:21:43+00:00
+    asked: a
+    did:
+      - Recorded Q-001's answer as D-001; done_when is set
+      - Wrote a five-step plan
+    links: []
+    next: Spawn the researcher
+  - n: 3
+    at: 2026-12-06T19:24:21+00:00
+    asked: (continuing)
+    did:
+      - researcher wrote research/setup-gaps.md; check research passed on the second run, after the kit's sources check was fixed
+      - Wrote the spec; check spec passed
+    links:
+      - missions/demo/work/setup-guide/spec.yaml
+    next: Spawn the writer
+  - n: 4
+    at: 2026-12-06T19:25:09+00:00
+    asked: (continuing)
+    did:
+      - writer (Sonnet) rewrote docs/setup.md and docs/faq.md; check execute passed
+      - "reviewer (Fable, fresh context) asked for changes: 1 finding, missing-case; check review passed"
+    links: []
+    next: Send the writer the finding
+  - n: 5
+    at: 2026-12-06T19:25:53+00:00
+    asked: (continuing)
+    did:
+      - writer fixed the finding; check fix passed
+      - "Ran the guide's steps on port 4123: note saved and read back"
+      - Committed on docs/setup-guide; pr --dry-run passed check pr and built the body
+      - Filed Q-002 (clone URL)
+    links: []
+    next: Flush; next session answers Q-002 and opens the PR

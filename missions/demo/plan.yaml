@@ -1,0 +1,26 @@
+schema: plan/1
+steps:
+  - id: 1
+    title: Find out what a new user must set up
+    status: done
+    check: node tools/hero-factory.ts check research --task missions/demo/work/setup-guide
+    links:
+      - missions/demo/work/setup-guide/research/setup-gaps.md
+  - id: 2
+    title: Spec the new guide
+    status: done
+    check: node tools/hero-factory.ts check spec --task missions/demo/work/setup-guide
+    links:
+      - missions/demo/work/setup-guide/spec.yaml
+  - id: 3
+    title: Writer rewrites docs/setup.md
+    status: done
+    check: node tools/hero-factory.ts check execute --task missions/demo/work/setup-guide
+  - id: 4
+    title: Adversarial review and fix
+    status: doing
+    check: node tools/hero-factory.ts check fix --task missions/demo/work/setup-guide
+  - id: 5
+    title: Open the PR; the human merges
+    status: todo
+    check: human

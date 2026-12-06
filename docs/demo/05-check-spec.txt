@@ -1,0 +1,3 @@
+check spec --task missions/demo/work/setup-guide: 1 check(s), 1 path(s)
+PASS (0 warning(s))
+Receipt: missions/demo/work/setup-guide/receipts/spec.yaml
