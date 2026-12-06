@@ -24,7 +24,7 @@ export function cmdPr(root: string, o: { task: string; title: string; what: stri
   if (problems.length) throw new UserError(`not ready for a PR:\n  - ${problems.join('\n  - ')}`);
   const res = cmdCheck(root, 'pr', { task: relative(root, wd), base });
   if (!res.ok) throw new UserError(`check pr failed:\n${res.report}`);
-  const body = prBody(root, wd, { ...o, dryRun: o.dryRun });
+  const body = prBody(root, wd, o);
   if (o.dryRun) return `${res.report}\n\n--- PR body (dry run, nothing opened) ---\n${body}`;
   if (g.offline()) throw new UserError('offline: cannot open a PR');
   const push = g.git(root, ['push', '-q', '-u', 'origin', `HEAD:refs/heads/${branch}`]);
@@ -38,6 +38,12 @@ export function cmdPr(root: string, o: { task: string; title: string; what: stri
   if (!pr.body.includes('## How it was checked')) throw new UserError(`PR #${pr.number} opened (${pr.url}) but its body did not read back as sent; check it by hand`);
   writeRecord(join(wd, 'pr.yaml'), { schema: 'pr/1', number: pr.number, url: pr.url, title: o.title, head: branch, base: baseName, opened: now() });
   return `${res.report}\nOpened PR #${pr.number}: ${pr.url} (read back OK). Record it with a turn; merging is the human's.`;
+}
+
+// Compare models by family when one is named (claude-opus-4-7 and opus are both opus), else by the trimmed text.
+function modelKey(m: string): string {
+  const s = m.trim().toLowerCase();
+  return ['fable', 'opus', 'sonnet', 'haiku'].find((f) => s.includes(f)) ?? s;
 }
 
 export function prBody(root: string, wd: string, o: { what: string; why: string; dryRun?: boolean }): string {
@@ -65,7 +71,7 @@ export function prBody(root: string, wd: string, o: { what: string; why: string;
     const model = review.model?.trim();
     const heroModel = review.hero_model?.trim();
     if (!model) lines.push('The reviewer model was not recorded.');
-    else if (heroModel && heroModel.toLowerCase() === model.toLowerCase()) lines.push(`Reviewed by \`${model}\`. This was a same-model review: the reviewer ran on the hero's own model.`);
+    else if (heroModel && modelKey(heroModel) === modelKey(model)) lines.push(`Reviewed by \`${model}\`. This was a same-model review: the reviewer ran on the hero's own model.`);
     else lines.push(`Reviewed by \`${model}\`.`);
     review.findings.forEach((f: Rec, i: number) => {
       const resp = fix?.responses?.find((x: Rec) => x.finding === i + 1);

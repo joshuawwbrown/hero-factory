@@ -64,15 +64,17 @@ expensive model doesn't spend its time on what a script can catch.
 
 Spawn the `reviewer` with fresh context: the spec and the diff, nothing else. Pass the strongest
 model your plan offers that is not your own, as the call's `model`. If you run on Opus, that's
-`fable`. If you run on Fable, `opus`. If nothing stronger is available, use `opus` and say in the
-PR that the review was same-model.
+`fable`. If you run on Fable, `opus`. If nothing stronger is available, use `opus`; the PR body
+will flag it as a same-model review from the fields recorded below.
 
 > Agent(subagent_type: "reviewer", model: "fable", prompt: "Review the change for
 > missions/launch-docs/work/setup-guide/spec.yaml. The diff: git diff $(git merge-base HEAD origin/main).")
 
 Write its JSON reply as the record, then check it. Every quote must appear in the diff. Before
 `put`, add two fields to the reviewer's JSON: `model`, the model you passed to the Agent call
-(here `fable`), and `hero_model`, your own model (here `opus`). `hf pr` names the reviewer's model
+(here `fable`), and `hero_model`, your own model (here `opus`). Write both in the short alias form
+(`opus`, `fable`, `sonnet`, `haiku`), not a full ID. That is the one instruction for the same-model
+case: do not write a note yourself. `hf pr` names the reviewer's model
 in the PR body and flags a same-model review when the two are equal.
 
 ```

@@ -2,6 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
+import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import YAML from 'yaml';
+import { prBody } from '../tools/hero-factory/pr.ts';
 import { validate } from '../tools/hero-factory/schemas.ts';
 import { parseArgs, now } from '../tools/hero-factory/util.ts';
 import { KIT } from './helpers.ts';
@@ -33,4 +37,25 @@ test('the npm build runs: bin/hero-factory.js prints the version', () => {
   assert.equal(b.status, 0, b.stderr);
   const r = spawnSync(process.execPath, [join(KIT, 'bin/hero-factory.js'), 'version'], { encoding: 'utf8' });
   assert.match(r.stdout, /^hero-factory \d+\.\d+\.\d+/);
+});
+
+test('prBody: reviewer model line, same-model note by family, and the Opened/Prepared footer', () => {
+  const root = mkdtempSync(join(tmpdir(), 'hf-prbody-'));
+  const wd = join(root, 'missions/h/work/t');
+  mkdirSync(wd, { recursive: true });
+  writeFileSync(join(wd, 'spec.yaml'), YAML.stringify({ schema: 'spec/1', goal: 'g', outputs: ['a'], references: [], instructions: 'i', acceptance: ['a1'], checks: [] }));
+  const body = (review: Record<string, unknown>, dryRun?: boolean) => {
+    writeFileSync(join(wd, 'review.yaml'), YAML.stringify({ schema: 'review/1', verdict: 'approve', findings: [], ...review }));
+    return prBody(root, wd, { what: 'w', why: 'y', dryRun });
+  };
+  const diff = body({ model: 'fable', hero_model: 'opus' });
+  assert.match(diff, /Reviewed by `fable`/);
+  assert.doesNotMatch(diff, /same-model/);
+  assert.match(body({ model: 'opus', hero_model: 'claude-opus-4-7' }), /same-model/);
+  assert.match(body({ model: 'Opus', hero_model: 'Opus 4.7' }), /same-model/);
+  assert.match(body({ model: 'custom-x', hero_model: ' Custom-X ' }), /same-model/);
+  assert.match(body({}), /The reviewer model was not recorded\./);
+  assert.doesNotMatch(body({}), /same-model/);
+  assert.match(body({ model: 'fable' }, false), /_Opened by `hero-factory pr`/);
+  assert.match(body({ model: 'fable' }, true), /_Prepared by `hero-factory pr`/);
 });
