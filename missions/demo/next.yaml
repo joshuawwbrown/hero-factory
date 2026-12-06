@@ -1,0 +1,6 @@
+schema: next/1
+items:
+  - text: Answer Q-002 (clone URL in step 2?)
+    who: human
+  - text: Push docs/setup-guide and open the PR (the demo origin is local, so pr ran with --dry-run; body in work/setup-guide/pr-dry-run.txt)
+    who: hero

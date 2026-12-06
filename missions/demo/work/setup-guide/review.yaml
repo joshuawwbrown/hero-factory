@@ -1,0 +1,7 @@
+schema: review/1
+verdict: changes
+findings:
+  - class: missing-case
+    quote: Open http://localhost:3000 in your browser.
+    why: Step 4 invites the reader to pick another port, but steps 5 and 6 then state the printed line, the browser URL and the curl command with 3000 fixed. A new user who set port 4000 sees a different line than the guide promises, and the browser and curl both fail to connect. Only the FAQ's port-in-use entry says to use the chosen port, and that reader has no reason to look there.
+    test: "Following steps 1-6 with config.json set to port 4000 works without leaving setup.md: steps 5 and 6 say to use your own port in the printed line, the URL and the curl command if you changed it in step 4."

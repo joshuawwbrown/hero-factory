@@ -154,8 +154,12 @@ test('research: a note needs a Sources section with a link', () => {
   heroWithTask(c, SPEC);
   file(c, `${TASK}/research/a.md`, '# Notes\n\nSomething.\n');
   file(c, `${TASK}/research/b.md`, '# Notes\n\nSomething.\n\n## Sources\n\n- https://example.com/doc\n');
+  file(c, `${TASK}/research/c.md`, '# Notes\n\nSomething.\n\n## Sources\n\n- src/server.js\n- package.json:7\n');
+  file(c, `${TASK}/research/d.md`, '# Notes\n\nSomething.\n\n## Sources\n\n- general knowledge\n');
   const r = hf(c, ['check', 'research', '--task', TASK]);
   assert.equal(r.status, 1);
   assert.match(r.out, /research\/a\.md \[no-sources\]/);
   assert.doesNotMatch(r.out, /research\/b\.md/);
+  assert.doesNotMatch(r.out, /research\/c\.md/, 'a bare path counts as a source');
+  assert.match(r.out, /research\/d\.md \[no-sources\]/);
 });

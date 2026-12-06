@@ -1,0 +1,3 @@
+check execute --task missions/demo/work/setup-guide: 2 check(s), 2 path(s)
+PASS (0 warning(s))
+Receipt: missions/demo/work/setup-guide/receipts/execute.yaml

@@ -19,7 +19,7 @@ if (existsSync(kitFile)) {
   const under = (p: string, k: string) => (k.endsWith('/') ? p.startsWith(k) : p === k);
   for (const p of c.paths) {
     if ((kit.merged_paths ?? []).some((k: string) => under(p, k))) {
-      if (!isKitRepo && !isUpdate) out.push(finding(ID, 'kit-settings-changed', 'the kit merges this file; check by hand that its hooks and deny rules are still there', 'warn', p));
+      if (!isKitRepo && !isUpdate) out.push(finding(ID, 'kit-settings-changed', p.endsWith('settings.json') ? 'the kit merges this file; check by hand that its hooks and deny rules are still there' : 'the kit merges this file; check by hand that its lines are still there', 'warn', p));
       continue;
     }
     if (!kit.kit_paths.some((k: string) => under(p, k)) || p.startsWith('checks/local/')) continue;

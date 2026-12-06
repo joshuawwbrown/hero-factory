@@ -1,0 +1,7 @@
+schema: decision/1
+id: D-001
+title: What does "done" look like for this mission? A new user follows docs/setup.md from a fresh clone to a running tinynote without asking anyone.
+words: "a (demo: answered by the builder session standing in for the human)"
+source: S-0001 turn 2
+from: Q-001
+at: 2026-12-06T19:21:43+00:00

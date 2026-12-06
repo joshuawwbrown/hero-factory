@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import YAML from 'yaml';
-import { world, hf, git } from './helpers.ts';
+import { world, hf, git, sh } from './helpers.ts';
 
 const y = (p: string) => YAML.parse(readFileSync(p, 'utf8'));
 
@@ -86,6 +86,27 @@ test('two heroes from two checkouts keep each other\'s folders', () => {
   assert.deepEqual(ls.split('\n').sort(), ['missions/one', 'missions/two']);
   const list = hf(a, ['list']);
   assert.match(list.out, /- one \(active\)\n- two \(active\)/);
+});
+
+test('list shows hero folders only, not files such as missions/README.md on heroes', () => {
+  const { clones } = world(1);
+  const [a] = clones;
+  newHero(a, 'one');
+  hf(a, ['boot', 'one', '--request', 'x']);
+  hf(a, ['turn', 'one', '--asked', 'q', '--did', 'd', '--next', 'n']);
+  // put a README beside the heroes on the heroes branch, as init does
+  const r = sh(a, 'sh', ['-c', [
+    'set -e; git fetch -q origin heroes; export GIT_INDEX_FILE=$(mktemp -u)',
+    'git read-tree FETCH_HEAD',
+    'b=$(echo about | git hash-object -w --stdin)',
+    'git update-index --add --cacheinfo 100644,$b,missions/README.md',
+    't=$(git write-tree); c=$(git commit-tree $t -p FETCH_HEAD -m readme)',
+    'git push -q origin $c:refs/heads/heroes',
+  ].join('\n')]);
+  assert.equal(r.status, 0, r.stderr);
+  const out = hf(a, ['list']).out;
+  assert.doesNotMatch(out, /README/);
+  assert.match(out, /- one \(active\)/);
 });
 
 test('a fresh clone restores the hero folder from the heroes branch on boot', () => {

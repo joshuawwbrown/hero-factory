@@ -113,7 +113,7 @@ function repair(root: string, id: string): string[] {
 
 export function cmdNew(root: string, id: string, mission: string, opts: { doneWhen?: string; repos?: string[] }) {
   checkId(id);
-  if (!mission?.trim()) throw new UserError('a mission is required: hero-factory new <id> "<mission>" --done-when "<proposal>"');
+  if (!mission?.trim()) throw new UserError('a mission is required: node tools/hero-factory.ts new <id> "<mission>" --done-when "<proposal>"');
   if (!opts.doneWhen?.trim()) throw new UserError('--done-when is required: propose what "done" means; the human confirms it as Q-001');
   const dir = heroDir(root, id);
   const unreachable = g.fetchHeroes(root);
@@ -169,7 +169,7 @@ export function cmdBoot(root: string, id: string, request: string, opts: { takeO
   const synced = l.synced?.[id] ?? null;
   if (!remoteTree && !localTree) {
     const known = g.listHeroesOn(root, tip);
-    throw new UserError(`no hero ${id}. ${known.length ? `Heroes on ${g.HEROES()}: ${known.join(', ')}. ` : ''}Create one with: hero-factory new ${id} "<mission>" --done-when "<proposal>"`);
+    throw new UserError(`no hero ${id}. ${known.length ? `Heroes on ${g.HEROES()}: ${known.join(', ')}. ` : ''}Create one with: node tools/hero-factory.ts new ${id} "<mission>" --done-when "<proposal>"`);
   }
   if (remoteTree && tip && remoteTree !== localTree) {
     if (!localTree || localTree === synced) {
@@ -247,7 +247,7 @@ function briefing(root: string, id: string, o: { mode: 'WRITING' | 'READ-ONLY'; 
   const steps = plan.steps as Rec[];
   const done = steps.filter((s) => s.status === 'done').length;
   out.push('', `## Plan (${done} of ${steps.length} done)`);
-  if (!steps.length) out.push('', 'No plan yet. Write one with `hero-factory put missions/' + id + '/plan.yaml`.');
+  if (!steps.length) out.push('', 'No plan yet. Write one with `node tools/hero-factory.ts put missions/' + id + '/plan.yaml`.');
   for (const s of steps) if (s.status !== 'done' && s.status !== 'dropped') out.push(`- [${s.status}] ${s.id}. ${s.title} (check: ${s.check})`);
   out.push('', '## Next');
   if (!next.items.length) out.push('', '(nothing recorded)');
@@ -487,7 +487,7 @@ export function cmdList(root: string): string {
   const fp = g.fetchHeroes(root);
   const tip = g.heroesTip(root);
   const ids = new Set([...g.listHeroesOn(root, tip), ...(isDir(join(root, 'missions')) ? readdirSync(join(root, 'missions')).filter((d) => existsSync(join(root, 'missions', d, 'hero.yaml'))) : [])]);
-  if (!ids.size) return `No heroes yet. Start one with: hero-factory new <id> "<mission>" --done-when "<proposal>"`;
+  if (!ids.size) return `No heroes yet. Start one with: node tools/hero-factory.ts new <id> "<mission>" --done-when "<proposal>"`;
   const lines = [...ids].sort().map((id) => {
     let status = '';
     const hp = join(heroDir(root, id), 'hero.yaml');

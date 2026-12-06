@@ -1,0 +1,45 @@
+# Hero demo: WRITING as S-0002
+
+**Mission:** Rewrite the setup guide so a new user gets a running install without help.
+**Done when:** A new user follows docs/setup.md from a fresh clone to a running tinynote without asking anyone.
+**Status:** active
+
+## Brief
+
+Where we are: the new setup guide is written, reviewed and fixed on the branch `docs/setup-guide`.
+Every handoff passed its checks: research, spec, execute, review (Fable found one missing case:
+steps 5 and 6 assumed port 3000), fix, and the PR housekeeping set. I followed the steps myself on
+port 4123 and saved and read a note.
+
+Waiting on the human: Q-002, whether step 2 should give the clone URL. Then the PR.
+
+(This is the demo hero. Its human answers were given by the session that built the kit, standing in
+for a person; the words in D-001 say so.)
+
+## Plan (3 of 5 done)
+- [doing] 4. Adversarial review and fix (check: node tools/hero-factory.ts check fix --task missions/demo/work/setup-guide)
+- [todo] 5. Open the PR; the human merges (check: human)
+
+## Next
+- HUMAN: Answer Q-002 (clone URL in step 2?)
+- hero: Push docs/setup-guide and open the PR (the demo origin is local, so pr ran with --dry-run; body in work/setup-guide/pr-dry-run.txt)
+
+## Inbox (1 open)
+- Q-002 question: Put the clone URL in step 2?
+  - a) Yes: add the URL to step 2 in a follow-up change (recommended)
+  - b) No: anyone reading the guide already has the repo
+
+## Recent decisions
+- D-001 What does "done" look like for this mission? A new user follows docs/setup.md from a fresh clone to a running tinynote without asking anyone.: "a (demo: answered by the builder session standing in for the human)" (S-0001 turn 2)
+
+## Work
+- setup-guide: receipts research, spec, execute, review, fix, pr; spec receipt current
+
+## Last session: S-0001 (flushed), its last turns
+- turn 3 (2026-12-06T19:24:21+00:00): asked "(continuing)"; did researcher wrote research/setup-gaps.md; check research passed on the second run, after the kit's sources check was fixed; Wrote the spec; check spec passed; next: Spawn the writer
+- turn 4 (2026-12-06T19:25:09+00:00): asked "(continuing)"; did writer (Sonnet) rewrote docs/setup.md and docs/faq.md; check execute passed; reviewer (Fable, fresh context) asked for changes: 1 finding, missing-case; check review passed; next: Send the writer the finding
+- turn 5 (2026-12-06T19:25:53+00:00): asked "(continuing)"; did writer fixed the finding; check fix passed; Ran the guide's steps on port 4123: note saved and read back; Committed on docs/setup-guide; pr --dry-run passed check pr and built the body; Filed Q-002 (clone URL); next: Flush; next session answers Q-002 and opens the PR
+
+---
+Before every reply: `node tools/hero-factory.ts turn demo --asked "..." --did "..." --next "..."`.
+The human said: "hero demo"

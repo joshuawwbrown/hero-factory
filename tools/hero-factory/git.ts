@@ -80,7 +80,8 @@ export function commitTree(root: string, commit: string | null, id: string): str
 
 export function listHeroesOn(root: string, commit: string | null): string[] {
   if (!commit) return [];
-  const r = git(root, ['ls-tree', '--name-only', commit, 'missions/']);
+  // folders only (-d): missions/README.md is not a hero
+  const r = git(root, ['ls-tree', '-d', '--name-only', commit, 'missions/']);
   return r.status === 0 ? r.stdout.split('\n').filter(Boolean).map((p) => p.replace(/^missions\//, '')) : [];
 }
 

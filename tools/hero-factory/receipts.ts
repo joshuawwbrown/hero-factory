@@ -59,7 +59,7 @@ export interface Status {
 /** Is this stage's receipt current? (Used by the briefing and the Agent hook.) */
 export function receiptStatus(root: string, wd: string, stage: string, base = mergeBase(root)): Status {
   const r = readReceipts(wd)[stage];
-  if (!r) return { current: false, why: `no ${stage} receipt: run hero-factory check ${stage} --task ${rel(root, wd)}` };
+  if (!r) return { current: false, why: `no ${stage} receipt: run node tools/hero-factory.ts check ${stage} --task ${rel(root, wd)}` };
   const spec = specSha(wd);
   switch (stage) {
     case 'spec':
@@ -91,7 +91,7 @@ export function prProblems(root: string, wd: string, base = mergeBase(root)): st
   const rs = readReceipts(wd);
   const spec = receiptStatus(root, wd, 'spec', base);
   if (!spec.current) p.push(`spec: ${spec.why}`);
-  if (!rs.execute) p.push(`execute: no receipt: run hero-factory check execute --task ${rel(root, wd)}`);
+  if (!rs.execute) p.push(`execute: no receipt: run node tools/hero-factory.ts check execute --task ${rel(root, wd)}`);
   else if (rs.execute.input_sha !== specSha(wd)) p.push('execute: the spec changed after execute was checked');
   const review = receiptStatus(root, wd, 'review', base);
   if (!review.current) p.push(`review: ${review.why}`);
@@ -101,7 +101,7 @@ export function prProblems(root: string, wd: string, base = mergeBase(root)): st
   const changes = /^verdict:\s*changes/m.test(reviewDoc);
   const fix = rs.fix;
   const fixCurrent = !!fix && fix.input_sha === reviewSha(wd) && fix.output_sha === diff;
-  if (changes && !fixCurrent) p.push('fix: the review asked for changes and there is no current fix receipt: run hero-factory check fix --task ' + rel(root, wd));
+  if (changes && !fixCurrent) p.push('fix: the review asked for changes and there is no current fix receipt: run node tools/hero-factory.ts check fix --task ' + rel(root, wd));
   if (!changes && rs.review.input_sha !== diff && !fixCurrent) p.push('the change moved after the review approved it: record what changed in fix.yaml and run check fix');
   return p;
 }

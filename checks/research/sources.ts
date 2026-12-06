@@ -18,7 +18,8 @@ for (const p of c.paths) {
     continue;
   }
   const sources = t.slice(m.index! + m[0].length);
-  if (!/(https?:\/\/\S+|`[^`\s]+\/[^`\s]*`|\]\([^)]+\))/.test(sources)) out.push(finding(ID, 'no-sources', 'the Sources section has no link or path', 'fail', p));
+  // a link, a markdown link, or a path: anything with a slash and a file-like tail, in backticks or bare
+  if (!/(https?:\/\/\S+|\]\([^)]+\)|(^|[\s`(])\.{0,2}\/?[\w.-]+\/[\w./-]*[\w-](:\d+)?)/m.test(sources)) out.push(finding(ID, 'no-sources', 'the Sources section has no link or path', 'fail', p));
   const body = t.slice(0, m.index);
   let line = 1;
   for (const para of body.split(/\n\s*\n/)) {
@@ -26,7 +27,7 @@ for (const p of c.paths) {
     line += para.split('\n').length + 1;
     const s = para.trim();
     if (!s || /^(#|```|\||[-*] |>)/.test(s) || words(s) < 25) continue;
-    if (!/(https?:\/\/|\[\d+\]|\]\(|`[^`]*[/.][^`]*`)/.test(s)) out.push(finding(ID, 'uncited-paragraph', 'a long paragraph with no link, [n] reference or path', 'warn', p, startLine));
+    if (!/(https?:\/\/|\[\d+\]|\]\(|`[^`]*[/.][^`]*`|\b[\w.-]+\/[\w./-]+|\b[\w-]+\.(json|js|ts|md|py|yaml|yml):\d+)/.test(s)) out.push(finding(ID, 'uncited-paragraph', 'a long paragraph with no link, [n] reference or path', 'warn', p, startLine));
   }
 }
 emit(out);

@@ -138,7 +138,7 @@ export function cmdCheck(root: string, stage: string, o: { task?: string; base?:
   if (!wd && st !== 'pr') throw new UserError(`check ${st} needs --task missions/<id>/work/<task>`);
   if (wd && ['spec', 'review'].includes(st)) {
     const need = st === 'spec' ? 'spec.yaml' : 'review.yaml';
-    if (!existsSync(join(wd, need))) throw new UserError(`no ${need} in ${relative(root, wd)} yet; write it with hero-factory put`);
+    if (!existsSync(join(wd, need))) throw new UserError(`no ${need} in ${relative(root, wd)} yet; write it with node tools/hero-factory.ts put`);
   }
   const base = o.base ?? mergeBase(root);
   const paths = o.paths?.length ? o.paths : stagePaths(root, st, wd, base, !!o.staged);

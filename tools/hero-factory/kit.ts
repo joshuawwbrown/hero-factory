@@ -17,7 +17,9 @@ export function kitSource(): string {
   throw new UserError('cannot find the kit files (kit.yaml) next to this CLI');
 }
 
-export const GITIGNORE = ['node_modules/', '.hero-factory/', '/missions/*', '!/missions/demo/'];
+// The kit repo itself also un-ignores its shipped example (missions/demo/); user repos must not,
+// or a user's own hero called "demo" would be committed to code branches.
+export const GITIGNORE = ['node_modules/', '.hero-factory/', '/missions/'];
 export const RULES_IN_INSTALLED_REPO = 'HERO-FACTORY.md';
 
 // ---------- settings.json merge ----------
@@ -147,7 +149,8 @@ export function cmdInit(root: string): string {
       rmSync(tmp, { recursive: true, force: true });
     }
   }
-  const slug = g.originSlug(root);
+  // a settings link only for a remote that is plainly GitHub's
+  const slug = /github\.com[:/]/.test(g.git(root, ['remote', 'get-url', 'origin']).stdout) ? g.originSlug(root) : null;
   out.push('', 'Only you can do these (once):');
   out.push(`  - Protect main${slug ? `: https://github.com/${slug}/settings/branches` : ''}. Require a pull request and the "hero-factory check" status. (GitHub offers this on public repos, and on private repos with a paid plan. Without it, the deny list in .claude/settings.json is the only guard.)`);
   out.push('  - In Claude Code on the web, open this repo on its own (one repository per session), so its hooks and permissions load.');

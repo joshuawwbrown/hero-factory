@@ -112,12 +112,13 @@ test('install: copies the kit, merges settings, keeps the repo\'s AGENTS.md and 
   assert.deepEqual(s.permissions.allow, ['Bash(make test)', 'Bash(node tools/hero-factory.ts *)', 'Bash(npx hero-factory *)']);
   assert.equal(s.hooks.Stop.length, 2);
   assert.ok(s.permissions.deny.includes('Bash(gh pr create *)'));
-  assert.match(readFileSync(join(app, '.gitignore'), 'utf8'), /\/missions\/\*/);
+  assert.match(readFileSync(join(app, '.gitignore'), 'utf8'), /^\/missions\/$/m);
+  assert.doesNotMatch(readFileSync(join(app, '.gitignore'), 'utf8'), /!\/missions/);
   hf(app, ['install', app]);
   const s2 = JSON.parse(readFileSync(join(app, '.claude/settings.json'), 'utf8'));
   assert.deepEqual(s2, s);
   assert.equal(readFileSync(join(app, 'CLAUDE.md'), 'utf8'), '@HERO-FACTORY.md\n');
-  assert.equal((readFileSync(join(app, '.gitignore'), 'utf8').match(/\/missions\/\*/g) ?? []).length, 1);
+  assert.equal((readFileSync(join(app, '.gitignore'), 'utf8').match(/\/missions\//g) ?? []).length, 1);
 });
 
 test('update: kit files from upstream on a branch; checks/local and merged settings kept', () => {
