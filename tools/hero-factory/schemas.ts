@@ -156,6 +156,7 @@ export const SCHEMAS: Record<string, Record<string, Spec>> = {
   'kit/1': {
     upstream: rstr(),
     version: rstr(),
+    skill: str(),
     kit_paths: list(rstr(), { req: true }),
     template_paths: list(rstr()),
     merged_paths: list(rstr()),

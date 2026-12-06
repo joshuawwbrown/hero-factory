@@ -131,6 +131,18 @@ export interface CheckResult {
   runs: CheckRun[];
 }
 
+/**
+ * The repo's checks import the repo's copy of the CLI (checks/_lib), which needs yaml beside it.
+ * node tools/hero-factory.ts installs it on first run; run any other way (npx, CI), do it here.
+ */
+function ensureRepoDeps(root: string): void {
+  const dir = join(root, 'tools', 'hero-factory');
+  if (!existsSync(join(dir, 'package.json')) || existsSync(join(dir, 'node_modules', 'yaml', 'package.json'))) return;
+  const win = process.platform === 'win32';
+  const r = run(win ? 'npm.cmd' : 'npm', ['install', '--prefix', dir, '--no-audit', '--no-fund', '--silent']);
+  if (r.status !== 0) throw new UserError(`the checks need yaml in ${relative(root, dir)}/node_modules and npm could not install it: run npm install --prefix ${relative(root, dir)}`);
+}
+
 export function cmdCheck(root: string, stage: string, o: { task?: string; base?: string; paths?: string[]; staged?: boolean; noReceipt?: boolean }): CheckResult {
   if (!(STAGES as readonly string[]).includes(stage)) throw new UserError(`stage must be one of ${STAGES.join(', ')}`);
   const st = stage as Stage;
@@ -143,6 +155,7 @@ export function cmdCheck(root: string, stage: string, o: { task?: string; base?:
   const base = o.base ?? mergeBase(root);
   const paths = o.paths?.length ? o.paths : stagePaths(root, st, wd, base, !!o.staged);
   const checks = listChecks(root, st);
+  ensureRepoDeps(root);
   const waivers = wd ? (tryRead(join(wd, 'waivers.yaml'), 'waivers/1')?.items ?? []) : [];
   const runs = checks.map((c) => runCheck(root, c, st, wd ? relative(root, wd) : null, base, paths));
   const usedWaivers: Rec[] = [];
@@ -175,7 +188,7 @@ export function cmdCheck(root: string, stage: string, o: { task?: string; base?:
     lines.push(`Receipt: ${relative(root, join(wd, 'receipts', `${st}.yaml`))}`);
     if (st === 'review') lines.push(recordFindings(root, wd));
   }
-  if (!ok) lines.push('Fix what failed and run the check again. If a check is wrong in this case, ask the human, then: hero-factory waive <task> <check> --words "<their words>"');
+  if (!ok) lines.push('Fix what failed and run the check again. If a check is wrong in this case, ask the human, then: node tools/hero-factory.ts waive <task> <check> --words "<their words>"');
   return { ok, report: lines.join('\n'), runs };
 }
 

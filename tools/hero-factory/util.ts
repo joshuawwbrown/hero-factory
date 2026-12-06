@@ -35,6 +35,17 @@ export function run(cmd: string, args: string[], opts: { cwd?: string; input?: s
 }
 
 /** Local time as ISO 8601 with the local offset, to the second: 2026-12-08T10:33:05-07:00. */
+/** The chat phrase's first word: the hero skill's name, `hero` unless install renamed it (kit.yaml skill:). */
+export function skillName(root: string): string {
+  try {
+    const fs = process.getBuiltinModule('node:fs') as typeof import('node:fs');
+    const m = fs.readFileSync(`${root}/kit.yaml`, 'utf8').match(/^skill:\s*([\w-]+)/m);
+    return m ? m[1] : 'hero';
+  } catch {
+    return 'hero';
+  }
+}
+
 export function now(d: Date = clock()): string {
   const pad = (n: number) => String(Math.abs(n)).padStart(2, '0');
   const off = -d.getTimezoneOffset();

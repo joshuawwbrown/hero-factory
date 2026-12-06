@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync, cpSync
 import { join, resolve, relative } from 'node:path';
 import { readRecord, tryRead, writeRecord, type Rec } from './records.ts';
 import { HERO_ID } from './schemas.ts';
-import { clock, isDir, now, pad, UserError } from './util.ts';
+import { clock, isDir, now, pad, skillName, UserError } from './util.ts';
 import * as g from './git.ts';
 import { readReceipts, receiptStatus } from './receipts.ts';
 import { prState } from './github.ts';
@@ -78,7 +78,7 @@ export function ourSession(root: string, id: string): string | null {
 
 export function requireWriter(root: string, id: string): string {
   const s = ourSession(root, id);
-  if (!s) throw new UserError(`this session does not hold ${id}'s lease (READ-ONLY). Run: hero-factory boot ${id} --request "<what the human said>"`);
+  if (!s) throw new UserError(`this session does not hold ${id}'s lease (READ-ONLY). Run: node tools/hero-factory.ts boot ${id} --request "<what the human said>"`);
   return s;
 }
 
@@ -117,7 +117,7 @@ export function cmdNew(root: string, id: string, mission: string, opts: { doneWh
   if (!opts.doneWhen?.trim()) throw new UserError('--done-when is required: propose what "done" means; the human confirms it as Q-001');
   const dir = heroDir(root, id);
   const unreachable = g.fetchHeroes(root);
-  if (existsSync(join(dir, 'hero.yaml')) || g.commitTree(root, g.heroesTip(root), id)) throw new UserError(`hero ${id} already exists; use: hero-factory boot ${id}`);
+  if (existsSync(join(dir, 'hero.yaml')) || g.commitTree(root, g.heroesTip(root), id)) throw new UserError(`hero ${id} already exists; use: node tools/hero-factory.ts boot ${id}`);
   const at = now();
   writeRecord(join(dir, 'hero.yaml'), { schema: 'hero/1', id, mission: mission.trim(), done_when: null, status: 'active', started: at, repos: opts.repos ?? [] });
   repair(root, id);
@@ -143,7 +143,7 @@ export function cmdNew(root: string, id: string, mission: string, opts: { doneWh
   const l = readLocal(root);
   (l.synced ??= {})[id] = c.tree;
   writeLocal(root, l);
-  const lines = [`Created missions/${id}/ and filed Q-001 (done when). Next: hero-factory boot ${id} --request "<what the human said>"`];
+  const lines = [`Created missions/${id}/ and filed Q-001 (done when). Next: node tools/hero-factory.ts boot ${id} --request "<what the human said>"`];
   lines.push(pushLine(c, unreachable));
   return lines.join('\n');
 }
@@ -348,7 +348,7 @@ function commitTurn(root: string, id: string, message: string): string {
     const theirs = g.git(root, ['show', `${tip}:missions/${id}/lease.yaml`]).stdout;
     const sid = l.session?.id;
     if (sid && !theirs.includes(`session: ${sid}`)) {
-      throw new UserError(`another session wrote ${id} on ${g.HEROES()} and holds its lease. This turn is saved in the working tree only. Stop writing; run hero-factory boot ${id} to see the current state.`);
+      throw new UserError(`another session wrote ${id} on ${g.HEROES()} and holds its lease. This turn is saved in the working tree only. Stop writing; run node tools/hero-factory.ts boot ${id} to see the current state.`);
     }
   }
   const c = g.commitHero(root, id, message);
@@ -381,7 +381,7 @@ export function cmdAsk(root: string, id: string, o: { kind: string; title: strin
     throw new UserError('a request has no options or recommendation: it is an act only the human can do');
   }
   writeRecord(join(dir, `${qid}.yaml`), rec);
-  return `Filed ${qid}: ${o.title}. Ask the human in chat too; their reply is recorded with hero-factory answer ${id} ${qid}.`;
+  return `Filed ${qid}: ${o.title}. Ask the human in chat too; their reply is recorded with node tools/hero-factory.ts answer ${id} ${qid}.`;
 }
 
 function currentTurnRef(root: string, id: string, sid: string): string {
@@ -460,7 +460,7 @@ export function cmdFlush(root: string, id: string | undefined, o: { ifOpen?: boo
   id = id ?? l.session?.hero;
   if (!id) {
     if (o.ifOpen) return '';
-    throw new UserError('no open hero session in this checkout; name the hero: hero-factory flush <id>');
+    throw new UserError('no open hero session in this checkout; name the hero: node tools/hero-factory.ts flush <id>');
   }
   const sid = ourSession(root, id);
   if (!sid) {
@@ -478,7 +478,7 @@ export function cmdFlush(root: string, id: string | undefined, o: { ifOpen?: boo
   const l2 = readLocal(root);
   l2.session = null;
   writeLocal(root, l2);
-  return `Flushed ${sid} and released the lease. ${res} Start fresh with: hero ${id}`;
+  return `Flushed ${sid} and released the lease. ${res} Start fresh with: ${skillName(root)} ${id}`;
 }
 
 // ---------- list ----------

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseYaml, readRecord, type Rec } from './records.ts';
-import { run, UserError, now } from './util.ts';
+import { run, UserError, now, skillName } from './util.ts';
 import * as g from './git.ts';
 import { createPr } from './github.ts';
 
@@ -74,9 +74,45 @@ function ensureLines(file: string, lines: string[], header?: string): boolean {
   return true;
 }
 
+// ---------- the skill's name ----------
+
+const SKILL = '.claude/skills/hero/';
+
+/** Is the SKILL.md at this path ours (a hero-factory skill), not a hero skill of the repo's own? */
+function isOurSkill(file: string): boolean {
+  return existsSync(file) && readFileSync(file, 'utf8').includes('missions/<id>/');
+}
+
+/**
+ * Put the kit's skill (from `fromDir`) in the repo under `name`. For `hero` that is a plain copy.
+ * Under another name (a repo that already has a `hero` skill of its own), the skill and its chat
+ * phrases are renamed and kit.yaml records it (skill:, and the path in kit_paths), so update keeps
+ * the name. The repo's own .claude/skills/hero/ is never touched then.
+ */
+export function placeSkill(root: string, name: string, fromDir: string): void {
+  if (!/^[a-z][a-z0-9-]*$/.test(name)) throw new UserError(`--skill ${name}: use lowercase letters, digits and hyphens`);
+  const to = join(root, '.claude', 'skills', name);
+  if (existsSync(to) && !isOurSkill(join(to, 'SKILL.md'))) throw new UserError(`.claude/skills/${name}/ already exists and is not a hero-factory skill; pick another --skill`);
+  rmSync(to, { recursive: true, force: true });
+  cpSync(fromDir, to, { recursive: true });
+  if (name === 'hero') return;
+  const f = join(to, 'SKILL.md');
+  const t = readFileSync(f, 'utf8')
+    .replace(/^name: hero$/m, `name: ${name}`)
+    .replace(/^# hero$/m, `# ${name}`)
+    .replace(/`hero(?=[\s`])/g, '`' + name)
+    .replace(/"hero \.\.\."/g, `"${name} ..."`)
+    .replace(/\bhero (new|<id>|list|flush|init)\b/g, `${name} $1`);
+  writeFileSync(f, t);
+  const k = join(root, 'kit.yaml');
+  let y = readFileSync(k, 'utf8').replace(`  - ${SKILL}\n`, `  - .claude/skills/${name}/\n`);
+  y = /^skill:/m.test(y) ? y.replace(/^skill:.*$/m, `skill: ${name}`) : y.replace(/^(version: .*)$/m, `$1\nskill: ${name}`);
+  writeFileSync(k, y);
+}
+
 // ---------- install ----------
 
-export function cmdInstall(targetArg: string | undefined): string {
+export function cmdInstall(targetArg: string | undefined, o: { skill?: string } = {}): string {
   const src = kitSource();
   const target = resolve(targetArg ?? process.cwd());
   const top = run('git', ['rev-parse', '--show-toplevel'], { cwd: target });
@@ -84,8 +120,14 @@ export function cmdInstall(targetArg: string | undefined): string {
   const root = top.stdout.trim();
   if (resolve(root) === resolve(src)) throw new UserError('this is the kit itself; run install from inside the repo you want heroes in, or pass its path');
   const kit = readRecord(join(src, 'kit.yaml'), 'kit/1');
+  // the skill's name: --skill, else what an earlier install chose, else hero
+  const skill = o.skill ?? (existsSync(join(root, 'kit.yaml')) ? skillName(root) : 'hero');
+  if (skill === 'hero' && existsSync(join(root, SKILL, 'SKILL.md')) && !isOurSkill(join(root, SKILL, 'SKILL.md'))) {
+    throw new UserError('this repo already has its own .claude/skills/hero/. Install the kit under another name: install --skill hero-factory (then you say "hero-factory <id>" in chat)');
+  }
   const done: string[] = [];
   for (const p of kit.kit_paths as string[]) {
+    if (p === SKILL) continue; // placed below, under its name
     const from = join(src, p);
     if (!existsSync(from)) continue;
     const to = join(root, p);
@@ -93,6 +135,8 @@ export function cmdInstall(targetArg: string | undefined): string {
     cpSync(from, to, { recursive: true, filter: (s) => !/(^|[\\/])node_modules([\\/]|$)/.test(s.slice(src.length)) && !/^[\\/]checks[\\/]local[\\/]/.test(s.slice(src.length)) });
     done.push(p);
   }
+  placeSkill(root, skill, join(src, SKILL));
+  done.splice(2, 0, skill === 'hero' ? SKILL : `.claude/skills/${skill}/ (the hero skill, renamed)`);
   // checks/local is the user's: create it, never overwrite it
   mkdirSync(join(root, 'checks', 'local'), { recursive: true });
   if (!existsSync(join(root, 'checks', 'local', 'README.md'))) cpSync(join(src, 'checks', 'local', 'README.md'), join(root, 'checks', 'local', 'README.md'));
@@ -109,7 +153,7 @@ export function cmdInstall(targetArg: string | undefined): string {
   ensureLines(join(root, '.gitignore'), GITIGNORE, '# hero-factory');
   done.push(rulesFile, 'CLAUDE.md', '.claude/settings.json (merged)', '.gitignore');
   const lines = [`Installed hero-factory ${kit.version} into ${root}:`, ...done.map((d) => `  ${d}`)];
-  lines.push('', 'Next:', '  1. Review and commit these files on a branch, and merge them through a PR.', '  2. Then, in Claude Code in this repo: hero init');
+  lines.push('', 'Next:', '  1. Review and commit these files on a branch, and merge them through a PR.', `  2. Then, in Claude Code in this repo: ${skill} init`);
   return lines.join('\n');
 }
 
@@ -154,7 +198,7 @@ export function cmdInit(root: string): string {
   out.push('', 'Only you can do these (once):');
   out.push(`  - Protect main${slug ? `: https://github.com/${slug}/settings/branches` : ''}. Require a pull request and the "hero-factory check" status. (GitHub offers this on public repos, and on private repos with a paid plan. Without it, the deny list in .claude/settings.json is the only guard.)`);
   out.push('  - In Claude Code on the web, open this repo on its own (one repository per session), so its hooks and permissions load.');
-  out.push('', 'Then: hero new <id>: <mission>');
+  out.push('', `Then: ${skillName(root)} new <id>: <mission>`);
   return out.join('\n');
 }
 
@@ -177,6 +221,7 @@ export function cmdUpdate(root: string, o: { dryRun?: boolean } = {}): string {
   const kitFile = join(root, 'kit.yaml');
   if (!existsSync(kitFile)) throw new UserError('no kit.yaml here: install the kit first (npx hero-factory install)');
   const kit = readRecord(kitFile, 'kit/1');
+  const skill = skillName(root);
   const upstream = process.env.HERO_FACTORY_UPSTREAM || kit.upstream;
   if (g.originSlug(root)?.toLowerCase() === String(kit.upstream).split('/').slice(-2).join('/').toLowerCase()) throw new UserError('this is the upstream kit itself; nothing to update from');
   if (g.git(root, ['status', '--porcelain']).stdout.trim()) throw new UserError('commit or stash your changes first');
@@ -192,8 +237,15 @@ export function cmdUpdate(root: string, o: { dryRun?: boolean } = {}): string {
   g.gitOk(root, ['switch', '-q', '-c', branch, base]);
   try {
     for (const p of upKit.kit_paths as string[]) {
+      if (p === SKILL && skill !== 'hero') continue; // the repo's own hero skill stays; ours is placed below
       g.git(root, ['rm', '-r', '-q', '--ignore-unmatch', '--', p.replace(/\/$/, '')]);
       if (g.git(root, ['cat-file', '-e', `${up}:${p.replace(/\/$/, '')}`]).status === 0) g.gitOk(root, ['checkout', up, '--', p.replace(/\/$/, '')]);
+    }
+    if (skill !== 'hero') {
+      const tmp = mkdtempSync(join(tmpdir(), 'hf-skill-'));
+      const arc = run('sh', ['-c', `git archive "${up}" "${SKILL}" | tar -x -C "${tmp}"`], { cwd: root });
+      if (arc.status !== 0) throw new UserError(`could not read the upstream skill: ${arc.stderr.trim()}`);
+      placeSkill(root, skill, join(tmp, SKILL));
     }
     // keep the user's own checks exactly as they were
     if (g.git(root, ['cat-file', '-e', `${base}:checks/local`]).status === 0) {

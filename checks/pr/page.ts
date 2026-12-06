@@ -13,7 +13,9 @@ const c = ctx();
 const out: Finding[] = [];
 const pages = c.paths.filter((p) => /^(README\.md|llms\.txt|AGENTS\.md|docs\/.+\.md)$/.test(p) && existsSync(join(c.root, p)));
 const commands = new Set(COMMANDS.map((x) => x.name));
-const skill = join(c.root, '.claude/skills/hero/SKILL.md');
+const kitYaml = join(c.root, 'kit.yaml');
+const skillName = (existsSync(kitYaml) && readFileSync(kitYaml, 'utf8').match(/^skill:\s*([\w-]+)/m)?.[1]) || 'hero';
+const skill = join(c.root, `.claude/skills/${skillName}/SKILL.md`);
 const phrases: RegExp[] = [];
 if (existsSync(skill)) {
   const t = readFileSync(skill, 'utf8');
@@ -45,10 +47,12 @@ for (const p of pages) {
       if (noRunAnyApp && /run any app/i.test(l)) out.push(finding(ID, 'unreleased-name', 'not mentioned until kit.yaml page_rules.no_run_any_app is false', 'fail', p, n));
     }
     if (inCode) {
-      const cmd = l.match(/(?:^|[\s$])(?:npx\s+hero-factory|hero-factory|node\s+tools\/hero-factory\.ts)\s+([a-z][\w-]*)/);
-      if (cmd && !commands.has(cmd[1])) out.push(finding(ID, 'unknown-command', `"${cmd[1]}" is not a hero-factory command (see hero-factory help)`, 'fail', p, n));
       const chat = l.trim().replace(/^[>$]\s*/, '');
-      if (phrases.length && /^hero(\s|$)/.test(chat) && !chat.startsWith('hero-factory') && !phrases.some((re) => re.test(chat))) out.push(finding(ID, 'unknown-phrase', `"${chat}" is not one of the phrases the hero skill documents`, 'fail', p, n));
+      // a line that starts with the skill's name is chat; npx and node lines are the CLI
+      const isChat = new RegExp(`^${skillName}(\\s|$)`).test(chat);
+      const cmd = isChat && skillName !== 'hero' ? null : l.match(/(?:^|[\s$])(?:npx\s+hero-factory|hero-factory|node\s+tools\/hero-factory\.ts)\s+([a-z][\w-]*)/);
+      if (cmd && !commands.has(cmd[1])) out.push(finding(ID, 'unknown-command', `"${cmd[1]}" is not a hero-factory command (see hero-factory help)`, 'fail', p, n));
+      if (phrases.length && isChat && (skillName !== 'hero' || !chat.startsWith('hero-factory')) && !phrases.some((re) => re.test(chat))) out.push(finding(ID, 'unknown-phrase', `"${chat}" is not one of the phrases the hero skill documents`, 'fail', p, n));
       return;
     }
     for (const m of l.matchAll(/!\[([^\]]*)\]\(([^)\s]+)[^)]*\)/g)) {

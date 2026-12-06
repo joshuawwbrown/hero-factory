@@ -1,0 +1,63 @@
+ ~   ~          |>db-upgrade
+_||__||_______  | o                          [=]   /\      |>launch-docs
+|  HERO      |  |/|\               o       o /     o       | o
+|  FACTORY []|  |/ \              /|[#]   /|\     /|\-O    |/|\
+|__[==]______|===o=====o=====o==  / \     / \     / \      |/ \
+                                ranger   smith  wizard     hero
+                               research writes  reviews   rallies
+
+  █   █ █▀▀▀▀ █▀▀▀▄ ▄▀▀▀▄    █▀▀▀▀ ▄▀▀▀▄ ▄▀▀▀▀ ▀▀█▀▀ ▄▀▀▀▄ █▀▀▀▄ ▀▄ ▄▀
+  █▀▀▀█ █▀▀▀  █▀▀█  █   █    █▀▀▀  █▀▀▀█ █       █   █   █ █▀▀█    █
+  ▀   ▀ ▀▀▀▀▀ ▀   ▀  ▀▀▀     ▀     ▀   ▀  ▀▀▀▀   ▀    ▀▀▀  ▀   ▀   ▀
+
+# Hero Factory
+
+> A factory for long-running Claude Code heroes: one hero per mission, a squad of specialist
+> subagents behind it, memory kept in files, not context. MIT.
+
+A hero is a Claude Code session that carries one mission across many sessions. It writes its
+mission, plan, decisions and a journal entry every turn to missions/<id>/, which the CLI commits
+and pushes to a `heroes` branch. A new session reads that folder back in one command. The hero
+hands work to three subagents (researcher, writer, reviewer) through a playbook; each handoff ends
+in a check that leaves a receipt, and the CLI opens a pull request only when every receipt is
+current. Merging and other acts that can't be undone stay with the human.
+
+## Is it for this repo?
+
+Use it when a piece of work spans several sessions and you want its state in git, its handoffs
+checked by programs, and a human deciding the irreversible steps. It needs Claude Code, git,
+Node 22.18+, and the GitHub CLI (gh) to open pull requests. It has no hosted service and no
+database. Claude Code only, for now.
+
+## Install
+
+In the repo the hero will work on:
+
+    npx hero-factory install                       # or: install --skill hero-factory, if the repo has its own `hero` skill
+
+Commit the files it adds on a branch and merge them through a pull request. Then, in Claude Code
+in that repo, the human says `hero init`, then `hero new <id>: <mission>`; later sessions say
+`hero <id>`.
+
+Headless (`claude -p`) in an untrusted folder ignores the repo's allow list; pass
+--allowedTools "Bash(node tools/hero-factory.ts *)".
+
+## Read first
+
+- AGENTS.md: the rules a hero follows
+- .claude/skills/hero/SKILL.md: how a hero runs (boot, turns, inbox, flush)
+- playbooks/change.md: one change, from question to pull request
+- checks/README.md: the check contract and the checks that ship
+- docs/design.md: the design and why
+- missions/demo/ and docs/demo/: a real run, records and output
+
+## CLI
+
+Every command: `node tools/hero-factory.ts help --json`. The ones a hero uses most:
+
+    node tools/hero-factory.ts boot <id> --request "<what the human said>"
+    node tools/hero-factory.ts turn <id> --asked "..." --did "..." --next "..."
+    node tools/hero-factory.ts ask <id> --kind question --title "..." --option "a: ..." --recommended a
+    node tools/hero-factory.ts check <stage> --task missions/<id>/work/<task>
+    node tools/hero-factory.ts pr --task <task> --title "..." --what "..." --why "..."
+    node tools/hero-factory.ts flush <id>

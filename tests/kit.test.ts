@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { world, hf, git, KIT } from './helpers.ts';
@@ -145,6 +145,58 @@ test('update: kit files from upstream on a branch; checks/local and merged setti
   assert.equal(git(app, 'rev-parse', '--abbrev-ref', 'HEAD'), 'main', 'back where it started');
   const again = hf(app, ['update', '--dry-run'], { HERO_FACTORY_UPSTREAM: up, HERO_FACTORY_BASE: branch });
   assert.match(again.out, /Already up to date/);
+});
+
+test('install --skill: a repo with its own hero skill keeps it; the kit\'s skill gets another name, and update keeps both', () => {
+  const app = appRepo();
+  mkdirSync(join(app, '.claude/skills/hero'), { recursive: true });
+  writeFileSync(join(app, '.claude/skills/hero/SKILL.md'), '---\nname: hero\ndescription: our own hero skill\n---\n');
+  git(app, 'add', '-A');
+  git(app, 'commit', '-q', '-m', 'own skill');
+  const refused = hf(app, ['install', app]);
+  assert.equal(refused.status, 1);
+  assert.match(refused.err, /--skill hero-factory/);
+  const r = hf(app, ['install', app, '--skill', 'hero-factory']);
+  assert.equal(r.status, 0, r.err);
+  assert.match(r.out, /hero-factory init/);
+  assert.equal(readFileSync(join(app, '.claude/skills/hero/SKILL.md'), 'utf8'), '---\nname: hero\ndescription: our own hero skill\n---\n');
+  const sk = readFileSync(join(app, '.claude/skills/hero-factory/SKILL.md'), 'utf8');
+  assert.match(sk, /^name: hero-factory$/m);
+  assert.match(sk, /`hero-factory new <id>: <mission>`/);
+  assert.doesNotMatch(sk, /`hero /);
+  const ky = readFileSync(join(app, 'kit.yaml'), 'utf8');
+  assert.match(ky, /^skill: hero-factory$/m);
+  assert.match(ky, /^  - \.claude\/skills\/hero-factory\/$/m);
+  assert.doesNotMatch(ky, /^  - \.claude\/skills\/hero\/$/m);
+  // the next install remembers the name without the flag
+  assert.equal(hf(app, ['install', app]).status, 0);
+  assert.ok(existsSync(join(app, '.claude/skills/hero-factory/SKILL.md')));
+  git(app, 'add', '-A');
+  git(app, 'commit', '-q', '-m', 'install kit');
+  // the page check reads phrases from the renamed skill
+  // (a chat line starting with the skill's name is not read as a CLI command; npx lines still are)
+  writeFileSync(join(app, 'README.md'), '# app\n\n```\nhero-factory new docs: fix the guide\nhero-factory docs\nnpx hero-factory install\nnpx hero-factory frobnicate\n```\n');
+  const page = hf(app, ['check', 'pr', '--', 'README.md']);
+  assert.match(page.out, /README\.md:7 \[unknown-command\] "frobnicate"/);
+  assert.equal((page.out.match(/pr\/page/g) ?? []).length, 1, page.out);
+  git(app, 'checkout', '-q', '--', '.');
+  // update from an upstream kit
+  const up = mkdtempSync(join(tmpdir(), 'hf-up-'));
+  cpSync(KIT, up, { recursive: true, filter: (s) => !/node_modules|[\\/]\.git([\\/]|$)|[\\/]dist([\\/]|$)/.test(s) });
+  writeFileSync(join(up, 'kit.yaml'), readFileSync(join(up, 'kit.yaml'), 'utf8').replace(/^version: .*$/m, 'version: 0.2.0'));
+  writeFileSync(join(up, '.claude/skills/hero/SKILL.md'), readFileSync(join(up, '.claude/skills/hero/SKILL.md'), 'utf8') + '\nNew in 0.2.0.\n');
+  git(up, 'init', '-q', '-b', 'main');
+  git(up, 'add', '-A');
+  git(up, '-c', 'user.name=u', '-c', 'user.email=u@example.invalid', 'commit', '-q', '-m', 'kit 0.2.0');
+  rmSync(join(app, 'README.md'), { force: true });
+  const u = hf(app, ['update', '--dry-run'], { HERO_FACTORY_UPSTREAM: up, HERO_FACTORY_BASE: 'main' });
+  assert.equal(u.status, 0, u.err);
+  const branch = git(app, 'branch', '--list', 'hero-factory/update-*').replace('*', '').trim();
+  const changed = git(app, 'diff', '--name-only', `main...${branch}`).split('\n');
+  assert.ok(changed.includes('.claude/skills/hero-factory/SKILL.md'), changed.join(' '));
+  assert.ok(!changed.some((f) => f.startsWith('.claude/skills/hero/')), 'the repo\'s own skill is untouched');
+  assert.match(git(app, 'show', `${branch}:.claude/skills/hero-factory/SKILL.md`), /^name: hero-factory$[\s\S]*New in 0\.2\.0/m);
+  assert.match(git(app, 'show', `${branch}:kit.yaml`), /^skill: hero-factory$/m);
 });
 
 test('install works from a kit that itself sits under node_modules (as it does from npm)', () => {

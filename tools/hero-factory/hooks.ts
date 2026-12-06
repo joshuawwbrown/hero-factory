@@ -3,7 +3,7 @@
 import { closeSync, existsSync, openSync, readSync, statSync } from 'node:fs';
 import { cmdFlush, lastTurnAt, ourSession, readLocal, writeLocal } from './hero.ts';
 import { findTaskInText, receiptStatus } from './receipts.ts';
-import { now } from './util.ts';
+import { now, skillName } from './util.ts';
 
 export interface HookOut {
   out: string;
@@ -34,7 +34,7 @@ export function hookStop(root: string, input: Record<string, any>): HookOut {
   if (used && used.tokens >= limit && l.nudged?.[s.id] !== 'flush') {
     l.nudged = { ...(l.nudged ?? {}), [s.id]: 'flush' };
     writeLocal(root, l);
-    return block(`Context is at about ${Math.round(used.tokens / 1000)}k tokens${used.rough ? ' (rough estimate)' : ''}, past the flush point (${Math.round(limit / 1000)}k). Finish the current step, rewrite missions/${s.hero}/brief.md, record the turn, run node tools/hero-factory.ts flush ${s.hero}, and tell the human to start a fresh session with: hero ${s.hero}`);
+    return block(`Context is at about ${Math.round(used.tokens / 1000)}k tokens${used.rough ? ' (rough estimate)' : ''}, past the flush point (${Math.round(limit / 1000)}k). Finish the current step, rewrite missions/${s.hero}/brief.md, record the turn, run node tools/hero-factory.ts flush ${s.hero}, and tell the human to start a fresh session with: ${skillName(root)} ${s.hero}`);
   }
   return allow;
 }
