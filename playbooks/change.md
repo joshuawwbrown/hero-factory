@@ -70,10 +70,13 @@ PR that the review was same-model.
 > Agent(subagent_type: "reviewer", model: "fable", prompt: "Review the change for
 > missions/launch-docs/work/setup-guide/spec.yaml. The diff: git diff $(git merge-base HEAD origin/main).")
 
-Write its JSON reply as the record, then check it. Every quote must appear in the diff.
+Write its JSON reply as the record, then check it. Every quote must appear in the diff. Before
+`put`, add two fields to the reviewer's JSON: `model`, the model you passed to the Agent call
+(here `fable`), and `hero_model`, your own model (here `opus`). `hf pr` names the reviewer's model
+in the PR body and flags a same-model review when the two are equal.
 
 ```
-hf put $T/review.yaml '<the reviewer's JSON>'
+hf put $T/review.yaml '<the reviewer's JSON, plus "model":"fable","hero_model":"opus">'
 hf check review --task $T
 ```
 

@@ -114,6 +114,8 @@ export const SCHEMAS: Record<string, Record<string, Spec>> = {
   },
   'review/1': {
     verdict: rstr({ enum: ['approve', 'changes'] }),
+    model: str(),
+    hero_model: str(),
     findings: list(
       obj({
         class: rstr({ re: /^[a-z0-9]+(-[a-z0-9]+)*$/ }),

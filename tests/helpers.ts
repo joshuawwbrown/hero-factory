@@ -9,7 +9,7 @@ export const KIT = join(dirname(fileURLToPath(import.meta.url)), '..');
 export const CLI = join(KIT, 'tools', 'hero-factory.ts');
 
 export function sh(cwd: string, cmd: string, args: string[], env: NodeJS.ProcessEnv = {}, input?: string) {
-  const r = spawnSync(cmd, args, { cwd, encoding: 'utf8', env: { ...process.env, ...env }, input });
+  const r = spawnSync(cmd, args, { cwd, encoding: 'utf8', env: { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('HERO_FACTORY_'))), ...env }, input });
   return { status: r.status ?? 1, out: r.stdout ?? '', err: r.stderr ?? '' };
 }
 

@@ -9,6 +9,7 @@ import { KIT } from './helpers.ts';
 test('validate: the filled examples from the formats pass; mistakes are named', () => {
   assert.deepEqual(validate({ schema: 'hero/1', id: 'launch-docs', mission: 'm', done_when: null, status: 'active', started: '2026-12-08T10:02-07:00', repos: ['owner/app'] }), []);
   assert.deepEqual(validate({ schema: 'review/1', verdict: 'changes', findings: [{ class: 'unclear-step', quote: 'q', why: 'w', test: 't' }] }), []);
+  assert.deepEqual(validate({ schema: 'review/1', verdict: 'approve', model: 'fable', hero_model: 'opus', findings: [] }), []);
   assert.deepEqual(validate({ schema: 'hero/1' }).slice(0, 2), ['id is required', 'mission is required']);
   assert.match(validate({ schema: 'review/1', verdict: 'ok', findings: [] })[0], /verdict must be one of approve \| changes/);
   assert.match(validate({ schema: 'spec/1', goal: 'g', outputs: [], references: [], instructions: '', acceptance: ['a'], checks: [], extra: 1 }).join(), /outputs needs at least 1.*extra is not a field/);

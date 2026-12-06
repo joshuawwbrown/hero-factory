@@ -24,7 +24,7 @@ export function cmdPr(root: string, o: { task: string; title: string; what: stri
   if (problems.length) throw new UserError(`not ready for a PR:\n  - ${problems.join('\n  - ')}`);
   const res = cmdCheck(root, 'pr', { task: relative(root, wd), base });
   if (!res.ok) throw new UserError(`check pr failed:\n${res.report}`);
-  const body = prBody(root, wd, o);
+  const body = prBody(root, wd, { ...o, dryRun: o.dryRun });
   if (o.dryRun) return `${res.report}\n\n--- PR body (dry run, nothing opened) ---\n${body}`;
   if (g.offline()) throw new UserError('offline: cannot open a PR');
   const push = g.git(root, ['push', '-q', '-u', 'origin', `HEAD:refs/heads/${branch}`]);
@@ -40,7 +40,7 @@ export function cmdPr(root: string, o: { task: string; title: string; what: stri
   return `${res.report}\nOpened PR #${pr.number}: ${pr.url} (read back OK). Record it with a turn; merging is the human's.`;
 }
 
-export function prBody(root: string, wd: string, o: { what: string; why: string }): string {
+export function prBody(root: string, wd: string, o: { what: string; why: string; dryRun?: boolean }): string {
   const rs = readReceipts(wd);
   const spec = readRecord(join(wd, 'spec.yaml'), 'spec/1');
   const review = tryRead(join(wd, 'review.yaml'), 'review/1');
@@ -62,6 +62,11 @@ export function prBody(root: string, wd: string, o: { what: string; why: string 
   }
   if (review) {
     lines.push('', `Adversarial review: verdict **${review.verdict}**, ${review.findings.length} finding(s).`);
+    const model = review.model?.trim();
+    const heroModel = review.hero_model?.trim();
+    if (!model) lines.push('The reviewer model was not recorded.');
+    else if (heroModel && heroModel.toLowerCase() === model.toLowerCase()) lines.push(`Reviewed by \`${model}\`. This was a same-model review: the reviewer ran on the hero's own model.`);
+    else lines.push(`Reviewed by \`${model}\`.`);
     review.findings.forEach((f: Rec, i: number) => {
       const resp = fix?.responses?.find((x: Rec) => x.finding === i + 1);
       lines.push(`${i + 1}. [${f.class}] ${f.why}${resp ? ` → ${resp.action}${resp.note ? `: ${resp.note}` : ''}` : ''}`);
@@ -69,6 +74,6 @@ export function prBody(root: string, wd: string, o: { what: string; why: string 
   }
   lines.push('', `Acceptance criteria (from the spec, for the human to confirm):`);
   for (const a of spec.acceptance) lines.push(`- [ ] ${a}`);
-  lines.push('', `_Opened by \`hero-factory pr\` for hero \`${parts[1]}\`, task \`${basename(wd)}\`. Records: \`missions/${parts[1]}/work/${basename(wd)}/\` on the \`${g.HEROES()}\` branch._`);
+  lines.push('', `_${o.dryRun ? 'Prepared' : 'Opened'} by \`hero-factory pr\` for hero \`${parts[1]}\`, task \`${basename(wd)}\`. Records: \`missions/${parts[1]}/work/${basename(wd)}/\` on the \`${g.HEROES()}\` branch._`);
   return lines.join('\n');
 }

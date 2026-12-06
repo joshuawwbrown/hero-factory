@@ -81,7 +81,7 @@ test('receipts gate the PR: spec, execute, review, fix, then pr --dry-run builds
   assert.match(pr.err, /spec: no spec receipt/);
   assert.equal(hf(c, ['check', 'spec', '--task', TASK]).status, 0);
   assert.equal(hf(c, ['check', 'execute', '--task', TASK]).status, 0);
-  hf(c, ['put', `${TASK}/review.yaml`, JSON.stringify({ schema: 'review/1', verdict: 'changes', findings: [{ class: 'unclear-step', quote: 'configure it as usual', why: 'usual is unknown', test: 'names the file' }] })]);
+  hf(c, ['put', `${TASK}/review.yaml`, JSON.stringify({ schema: 'review/1', verdict: 'changes', model: 'Opus', hero_model: 'opus', findings: [{ class: 'unclear-step', quote: 'configure it as usual', why: 'usual is unknown', test: 'names the file' }] })]);
   const rv = hf(c, ['check', 'review', '--task', TASK]);
   assert.equal(rv.status, 0, rv.out);
   assert.match(rv.out, /Findings: 1 added/);
@@ -97,6 +97,10 @@ test('receipts gate the PR: spec, execute, review, fix, then pr --dry-run builds
   assert.match(pr.out, /\| fix \|/);
   assert.match(pr.out, /1\. \[unclear-step\] usual is unknown → fixed: named the file/);
   assert.match(pr.out, /- \[ \] One install command\./);
+  assert.match(pr.out, /Reviewed by `Opus`/);
+  assert.match(pr.out, /same-model/);
+  assert.match(pr.out, /_Prepared by `hero-factory pr`/);
+  assert.doesNotMatch(pr.out, /Opened by/);
   assert.ok(existsSync(join(c, TASK, 'receipts/pr.yaml')));
   // a later change without a check makes the receipts stale again
   writeFileSync(join(c, 'docs/setup.md'), 'something else\n');
