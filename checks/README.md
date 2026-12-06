@@ -44,7 +44,7 @@ The sample to copy is [`pr/no-merge-markers.sh`](pr/no-merge-markers.sh): about 
 | execute, fix | `outputs-only` | a changed file the spec does not list as an output; no change at all |
 | execute, fix | `spec-commands` | any of the spec's own `checks:` commands exiting non-zero |
 | review | `review-shape` | not a valid `review/1`; a quote that is not in the diff; "changes" with no findings (more than 12 findings) |
-| fix | `fix-response` | a review finding with no response in `fix.yaml`; a decline with no reason (a "fixed" quote still being added) |
+| fix | `fix-response` | a review finding with no response in `fix.yaml`; a decline with no reason (warns: a "fixed" quote still being added; for `missing-case` it warns instead if the change is identical to the reviewed one, which needs a current review receipt, else the quote rule applies) |
 | pr | `secrets` | key and token shapes, private keys, password literals, personal emails and phone numbers in added lines |
 | pr | `file-size` | a file over 100 KB |
 | pr | `scratch-files` | `.tmp`, `.bak`, `.orig`, `.log`, `scratch*`, `.DS_Store` and friends |

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { world, hf, git } from './helpers.ts';
 
@@ -147,6 +147,51 @@ test('review: quotes must be in the diff; fix: every finding answered', () => {
   assert.match(fx.out, /\[unknown-finding\] response to finding 3/);
   assert.match(fx.out, /WARN\s+fix\/fix-response .* \[quote-still-present\] finding 1/);
   assert.match(fx.out, /\[decline-without-reason\]/);
+});
+
+function reviewedMissingCase(c: string) {
+  heroWithTask(c, SPEC);
+  file(c, 'docs/hello.md', 'hello, open the page\n');
+  assert.equal(hf(c, ['check', 'execute', '--task', TASK]).status, 0);
+  hf(c, ['put', `${TASK}/review.yaml`, JSON.stringify({ schema: 'review/1', verdict: 'changes', findings: [{ class: 'missing-case', quote: 'open the page', why: 'no port case', test: 'names it' }] })]);
+  const rv = hf(c, ['check', 'review', '--task', TASK]);
+  assert.equal(rv.status, 0, rv.out + rv.err);
+  hf(c, ['put', `${TASK}/fix.yaml`, JSON.stringify({ schema: 'fix/1', responses: [{ finding: 1, action: 'fixed' }] })]);
+}
+
+test('fix: a missing-case anchor that is kept after the change moved gives no warning', () => {
+  const c = repo();
+  reviewedMissingCase(c);
+  file(c, 'docs/hello.md', 'hello, open the page (or the port you set)\n');
+  const fx = hf(c, ['check', 'fix', '--task', TASK]);
+  assert.equal(fx.status, 0, fx.out + fx.err);
+  assert.doesNotMatch(fx.out, /quote-still-present|unchanged-since-review/);
+});
+
+test('fix: a missing-case finding marked fixed with the change unmoved warns', () => {
+  const c = repo();
+  reviewedMissingCase(c);
+  const fx = hf(c, ['check', 'fix', '--task', TASK]);
+  assert.match(fx.out, /WARN\s+fix\/fix-response .* \[unchanged-since-review\] finding 1/);
+  assert.doesNotMatch(fx.out, /quote-still-present/);
+});
+
+test('fix: a missing-case finding with no review receipt falls back to the quote rule', () => {
+  const c = repo();
+  reviewedMissingCase(c);
+  rmSync(join(c, TASK, 'receipts/review.yaml'));
+  const fx = hf(c, ['check', 'fix', '--task', TASK]);
+  assert.match(fx.out, /WARN\s+fix\/fix-response .* \[quote-still-present\] finding 1/);
+  assert.doesNotMatch(fx.out, /unchanged-since-review/);
+});
+
+test('fix: a review receipt for an older review.yaml is treated as absent', () => {
+  const c = repo();
+  reviewedMissingCase(c);
+  hf(c, ['put', `${TASK}/review.yaml`, JSON.stringify({ schema: 'review/1', verdict: 'changes', findings: [{ class: 'missing-case', quote: 'open the page', why: 'no port case, again', test: 'names it' }] })]);
+  const fx = hf(c, ['check', 'fix', '--task', TASK]);
+  assert.match(fx.out, /WARN\s+fix\/fix-response .* \[quote-still-present\] finding 1/);
+  assert.doesNotMatch(fx.out, /unchanged-since-review/);
 });
 
 test('research: a note needs a Sources section with a link', () => {
