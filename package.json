@@ -9,7 +9,13 @@
     "url": "git+https://github.com/joshuawwbrown/hero-factory.git"
   },
   "homepage": "https://github.com/joshuawwbrown/hero-factory#readme",
-  "keywords": ["claude-code", "agents", "subagents", "hooks", "orchestration"],
+  "keywords": [
+    "claude-code",
+    "agents",
+    "subagents",
+    "hooks",
+    "orchestration"
+  ],
   "engines": {
     "node": ">=22.18"
   },
@@ -23,5 +29,20 @@
   },
   "dependencies": {
     "yaml": "^2.8.0"
-  }
+  },
+  "files": [
+    "bin/",
+    "dist/",
+    "tools/",
+    "!tools/hero-factory/node_modules/",
+    "checks/",
+    "playbooks/",
+    ".claude/skills/hero/",
+    ".claude/agents/",
+    ".claude/settings.json",
+    ".githooks/",
+    ".github/workflows/hero-factory.yml",
+    "kit.yaml",
+    "AGENTS.md"
+  ]
 }

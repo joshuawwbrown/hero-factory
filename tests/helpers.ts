@@ -8,8 +8,8 @@ import { fileURLToPath } from 'node:url';
 export const KIT = join(dirname(fileURLToPath(import.meta.url)), '..');
 export const CLI = join(KIT, 'tools', 'hero-factory.ts');
 
-export function sh(cwd: string, cmd: string, args: string[], env: NodeJS.ProcessEnv = {}) {
-  const r = spawnSync(cmd, args, { cwd, encoding: 'utf8', env: { ...process.env, ...env } });
+export function sh(cwd: string, cmd: string, args: string[], env: NodeJS.ProcessEnv = {}, input?: string) {
+  const r = spawnSync(cmd, args, { cwd, encoding: 'utf8', env: { ...process.env, ...env }, input });
   return { status: r.status ?? 1, out: r.stdout ?? '', err: r.stderr ?? '' };
 }
 
@@ -19,8 +19,8 @@ export function git(cwd: string, ...args: string[]) {
   return r.out.trim();
 }
 
-export function hf(cwd: string, args: string[], env: NodeJS.ProcessEnv = {}) {
-  return sh(cwd, process.execPath, [CLI, ...args], { HERO_FACTORY_GH: '/nonexistent-gh', ...env });
+export function hf(cwd: string, args: string[], env: NodeJS.ProcessEnv = {}, input?: string) {
+  return sh(cwd, process.execPath, [CLI, ...args], { HERO_FACTORY_GH: '/nonexistent-gh', CLAUDE_PROJECT_DIR: '', ...env }, input);
 }
 
 /** A bare origin with one commit on main, and `n` clones of it. */

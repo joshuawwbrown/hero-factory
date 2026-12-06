@@ -1,0 +1,20 @@
+# The kit's own tests (this repo only; not installed into other repos).
+name: test
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.x'
+      - run: npm ci --no-audit --no-fund
+      - run: npm install --prefix tools/hero-factory --no-audit --no-fund
+      - run: git config --global user.name ci && git config --global user.email ci@example.invalid
+      - run: npm test

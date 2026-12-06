@@ -6,6 +6,8 @@ import { all, bool, flag, need, parseArgs, repoRoot, UserError } from './util.ts
 import * as hero from './hero.ts';
 import { cmdCheck, cmdWaive } from './checks.ts';
 import { cmdPr } from './pr.ts';
+import { cmdInit, cmdInstall, cmdUpdate } from './kit.ts';
+import { runHook } from './hooks.ts';
 
 export interface Command {
   name: string;
@@ -22,6 +24,15 @@ export function version(): string {
     try {
       const pkg = JSON.parse(readFileSync(p, 'utf8'));
       if (pkg.name === 'hero-factory') return pkg.version;
+    } catch {
+      /* next */
+    }
+  }
+  // a repo the kit was installed into: kit.yaml carries the version
+  for (const p of [join(here, '..', '..', 'kit.yaml'), join(here, '..', 'kit.yaml')]) {
+    try {
+      const m = readFileSync(p, 'utf8').match(/^version:\s*(\S+)/m);
+      if (m) return m[1];
     } catch {
       /* next */
     }
@@ -134,6 +145,39 @@ export const COMMANDS: Command[] = [
     run: (argv) => {
       const a = parseArgs(argv, ['if-open', 'quiet']);
       return hero.cmdFlush(repoRoot(), a._[0], { ifOpen: bool(a, 'if-open') });
+    },
+  },
+  {
+    name: 'init',
+    usage: 'init',
+    does: 'first run in a repo: git hooks on, .gitignore lines, the heroes branch, and the steps only the human can do',
+    run: () => cmdInit(repoRoot()),
+  },
+  {
+    name: 'install',
+    usage: 'install [<repo dir>]',
+    does: 'put the kit into another repo (tools, checks, skill, agents, playbook, hooks, Action); merges settings, never overwrites checks/local',
+    run: (argv) => cmdInstall(parseArgs(argv)._[0]),
+  },
+  {
+    name: 'update',
+    usage: 'update [--dry-run]',
+    does: 'copy the kit-owned files from upstream onto a branch and open a PR into main',
+    bools: ['dry-run'],
+    run: (argv) => cmdUpdate(repoRoot(), { dryRun: bool(parseArgs(argv, ['dry-run']), 'dry-run') }),
+  },
+  {
+    name: 'hook',
+    usage: 'hook <prompt|stop|pre-agent|session-end>',
+    does: 'Claude Code hook handlers (wired up in .claude/settings.json); read the hook input on stdin',
+    run: (argv) => {
+      let root: string;
+      try {
+        root = repoRoot(process.env.CLAUDE_PROJECT_DIR || process.cwd());
+      } catch {
+        return { out: '', code: 0 };
+      }
+      return runHook(root, argv[0] ?? '');
     },
   },
   {

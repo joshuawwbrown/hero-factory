@@ -1,0 +1,23 @@
+schema: kit/1
+upstream: https://github.com/joshuawwbrown/hero-factory
+version: 0.1.0
+# Owned by the kit: `hero-factory update` replaces these, and checks/pr/kit-paths fails a PR that
+# changes them any other way. checks/local/ is yours and is never touched.
+kit_paths:
+  - tools/hero-factory.ts
+  - tools/hero-factory/
+  - checks/
+  - .claude/skills/hero/
+  - .claude/agents/researcher.md
+  - .claude/agents/writer.md
+  - .claude/agents/reviewer.md
+  - playbooks/change.md
+  - .githooks/
+  - .github/workflows/hero-factory.yml
+  - kit.yaml
+# Copied by install only into a new template copy, never by update.
+template_paths: [README.md, LICENSE, llms.txt, docs/, missions/demo/]
+# Merged, not replaced: the kit adds its entries and keeps yours.
+merged_paths: [.claude/settings.json, .gitignore]
+page_rules:
+  no_run_any_app: true

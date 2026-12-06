@@ -1,0 +1,11 @@
+#!/bin/sh
+# hero-factory: main changes by pull request only. HERO_FACTORY_ALLOW_MAIN=1 overrides, for a human.
+[ "$HERO_FACTORY_ALLOW_MAIN" = "1" ] && exit 0
+while read -r local_ref local_sha remote_ref remote_sha; do
+  case "$remote_ref" in
+    refs/heads/main|refs/heads/master)
+      echo "hero-factory: refusing to push to ${remote_ref#refs/heads/}. Open a pull request (node tools/hero-factory.ts pr)." >&2
+      exit 1 ;;
+  esac
+done
+exit 0

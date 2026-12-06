@@ -1,0 +1,228 @@
+// The kit itself: init (first run in a repo), install (put the kit into another repo) and
+// update (bring a copy up to date with upstream, as a pull request).
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync, mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parseYaml, readRecord, type Rec } from './records.ts';
+import { run, UserError, now } from './util.ts';
+import * as g from './git.ts';
+import { createPr } from './github.ts';
+
+const here = dirname(fileURLToPath(import.meta.url));
+
+/** Where the kit's own files are: the repo this CLI runs from, or the npm package. */
+export function kitSource(): string {
+  for (const c of [join(here, '..', '..'), join(here, '..')]) if (existsSync(join(c, 'kit.yaml'))) return c;
+  throw new UserError('cannot find the kit files (kit.yaml) next to this CLI');
+}
+
+export const GITIGNORE = ['node_modules/', '.hero-factory/', '/missions/*', '!/missions/demo/'];
+export const RULES_IN_INSTALLED_REPO = 'HERO-FACTORY.md';
+
+// ---------- settings.json merge ----------
+
+type Settings = Record<string, any>;
+
+/** Add the kit's permissions and hooks to a settings object, without removing anything. */
+export function mergeSettings(cur: Settings, kit: Settings): Settings {
+  const out: Settings = structuredClone(cur);
+  out.permissions ??= {};
+  for (const k of ['allow', 'deny', 'ask'] as const) {
+    const add: string[] = kit.permissions?.[k] ?? [];
+    if (!add.length) continue;
+    const have: string[] = out.permissions[k] ?? [];
+    out.permissions[k] = [...have, ...add.filter((r) => !have.includes(r))];
+  }
+  out.hooks ??= {};
+  for (const [event, groups] of Object.entries<any[]>(kit.hooks ?? {})) {
+    const have: any[] = out.hooks[event] ?? [];
+    for (const grp of groups) {
+      const cmds = grp.hooks.map((h: any) => h.command);
+      const present = have.some((h) => (h.hooks ?? []).some((x: any) => cmds.includes(x.command)));
+      if (!present) have.push(grp);
+    }
+    out.hooks[event] = have;
+  }
+  return out;
+}
+
+function mergeSettingsFile(target: string, kitFile: string) {
+  const kit = JSON.parse(readFileSync(kitFile, 'utf8'));
+  const p = join(target, '.claude', 'settings.json');
+  let cur: Settings = {};
+  if (existsSync(p)) {
+    try {
+      cur = JSON.parse(readFileSync(p, 'utf8'));
+    } catch {
+      throw new UserError(`${p} is not valid JSON; fix it, then install again`);
+    }
+  }
+  mkdirSync(dirname(p), { recursive: true });
+  writeFileSync(p, JSON.stringify(mergeSettings(cur, kit), null, 2) + '\n');
+}
+
+function ensureLines(file: string, lines: string[], header?: string): boolean {
+  const cur = existsSync(file) ? readFileSync(file, 'utf8') : '';
+  const have = new Set(cur.split('\n').map((l) => l.trim()));
+  const add = lines.filter((l) => !have.has(l));
+  if (!add.length) return false;
+  const sep = cur && !cur.endsWith('\n') ? '\n' : '';
+  writeFileSync(file, cur + sep + (header ? `${header}\n` : '') + add.join('\n') + '\n');
+  return true;
+}
+
+// ---------- install ----------
+
+export function cmdInstall(targetArg: string | undefined): string {
+  const src = kitSource();
+  const target = resolve(targetArg ?? process.cwd());
+  const top = run('git', ['rev-parse', '--show-toplevel'], { cwd: target });
+  if (top.status !== 0) throw new UserError(`${target} is not a git repository`);
+  const root = top.stdout.trim();
+  if (resolve(root) === resolve(src)) throw new UserError('this is the kit itself; run install from inside the repo you want heroes in, or pass its path');
+  const kit = readRecord(join(src, 'kit.yaml'), 'kit/1');
+  const done: string[] = [];
+  for (const p of kit.kit_paths as string[]) {
+    const from = join(src, p);
+    if (!existsSync(from)) continue;
+    const to = join(root, p);
+    // filter on the path inside the kit: from npm, the kit itself sits under node_modules/
+    cpSync(from, to, { recursive: true, filter: (s) => !/(^|[\\/])node_modules([\\/]|$)/.test(s.slice(src.length)) && !/^[\\/]checks[\\/]local[\\/]/.test(s.slice(src.length)) });
+    done.push(p);
+  }
+  // checks/local is the user's: create it, never overwrite it
+  mkdirSync(join(root, 'checks', 'local'), { recursive: true });
+  if (!existsSync(join(root, 'checks', 'local', 'README.md'))) cpSync(join(src, 'checks', 'local', 'README.md'), join(root, 'checks', 'local', 'README.md'));
+  // the rules: AGENTS.md if the repo has none, else HERO-FACTORY.md, imported from CLAUDE.md
+  const rules = readFileSync(join(src, 'AGENTS.md'), 'utf8');
+  let rulesFile = 'AGENTS.md';
+  if (existsSync(join(root, 'AGENTS.md')) && !readFileSync(join(root, 'AGENTS.md'), 'utf8').includes('rules for heroes')) {
+    rulesFile = RULES_IN_INSTALLED_REPO;
+    ensureLines(join(root, 'AGENTS.md'), [`Heroes (long-running Claude Code sessions) follow ${RULES_IN_INSTALLED_REPO}.`], '');
+  }
+  writeFileSync(join(root, rulesFile), rules);
+  ensureLines(join(root, 'CLAUDE.md'), [`@${rulesFile}`]);
+  mergeSettingsFile(root, join(src, '.claude', 'settings.json'));
+  ensureLines(join(root, '.gitignore'), GITIGNORE, '# hero-factory');
+  done.push(rulesFile, 'CLAUDE.md', '.claude/settings.json (merged)', '.gitignore');
+  const lines = [`Installed hero-factory ${kit.version} into ${root}:`, ...done.map((d) => `  ${d}`)];
+  lines.push('', 'Next:', '  1. Review and commit these files on a branch, and merge them through a PR.', '  2. Then, in Claude Code in this repo: hero init');
+  return lines.join('\n');
+}
+
+// ---------- init ----------
+
+export function cmdInit(root: string): string {
+  const out: string[] = [];
+  const [maj, min] = process.versions.node.split('.').map(Number);
+  if (maj < 22 || (maj === 22 && min < 18)) out.push(`! Node ${process.versions.node}: hero-factory needs 22.18 or later (TypeScript runs as is from 22.18).`);
+  const hooksPath = g.git(root, ['config', '--get', 'core.hooksPath']).stdout.trim();
+  if (!hooksPath || hooksPath === '.githooks') {
+    g.git(root, ['config', 'core.hooksPath', '.githooks']);
+    out.push('Git hooks on (core.hooksPath = .githooks): pre-commit runs check pr on staged files; pre-push refuses pushes to main.');
+  } else {
+    out.push(`! core.hooksPath is already ${hooksPath}; left alone. Call .githooks/pre-commit and .githooks/pre-push from your own hooks to get the kit's.`);
+  }
+  if (ensureLines(join(root, '.gitignore'), GITIGNORE, '# hero-factory')) out.push('Added the hero-factory lines to .gitignore (commit that).');
+  // the heroes branch: created on first use, but make it now so it is visible
+  const fp = g.fetchHeroes(root);
+  if (g.heroesTip(root)) {
+    out.push(`The ${g.HEROES()} branch exists.`);
+  } else {
+    const tmp = mkdtempSync(join(tmpdir(), 'hf-init-'));
+    try {
+      const env = { GIT_INDEX_FILE: join(tmp, 'index') };
+      g.gitOk(root, ['read-tree', '--empty'], env);
+      const blob = g.git(root, ['hash-object', '-w', '--stdin'], undefined, HEROES_README).stdout.trim();
+      g.gitOk(root, ['update-index', '--add', '--cacheinfo', `100644,${blob},missions/README.md`], env);
+      const tree = g.gitOk(root, ['write-tree'], env).trim();
+      const commit = g.gitOk(root, ['commit-tree', tree, '-m', 'heroes: start'], authorFallback(root)).trim();
+      g.gitOk(root, ['update-ref', `refs/heads/${g.HEROES()}`, commit]);
+      if (!g.offline() && g.hasOrigin(root)) {
+        const p = g.git(root, ['push', '-q', 'origin', `${commit}:refs/heads/${g.HEROES()}`]);
+        out.push(p.status === 0 ? `Created and pushed the ${g.HEROES()} branch (hero records only; it never merges into main).` : `! Created ${g.HEROES()} locally; push failed: ${p.stderr.trim()}`);
+      } else out.push(`Created ${g.HEROES()} locally${fp ? ` (${fp})` : ''}.`);
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  }
+  const slug = g.originSlug(root);
+  out.push('', 'Only you can do these (once):');
+  out.push(`  - Protect main${slug ? `: https://github.com/${slug}/settings/branches` : ''}. Require a pull request and the "hero-factory check" status. (GitHub offers this on public repos, and on private repos with a paid plan. Without it, the deny list in .claude/settings.json is the only guard.)`);
+  out.push('  - In Claude Code on the web, open this repo on its own (one repository per session), so its hooks and permissions load.');
+  out.push('', 'Then: hero new <id>: <mission>');
+  return out.join('\n');
+}
+
+function authorFallback(root: string): Record<string, string> {
+  const env: Record<string, string> = {};
+  if (g.git(root, ['config', 'user.name']).status !== 0) env.GIT_AUTHOR_NAME = env.GIT_COMMITTER_NAME = 'hero-factory';
+  if (g.git(root, ['config', 'user.email']).status !== 0) env.GIT_AUTHOR_EMAIL = env.GIT_COMMITTER_EMAIL = 'hero-factory@users.noreply.github.com';
+  return env;
+}
+
+const HEROES_README = `# heroes
+
+This branch holds hero records only: one folder per hero under missions/. The hero-factory CLI
+writes it (every turn is a commit); nothing here is merged into main.
+`;
+
+// ---------- update ----------
+
+export function cmdUpdate(root: string, o: { dryRun?: boolean } = {}): string {
+  const kitFile = join(root, 'kit.yaml');
+  if (!existsSync(kitFile)) throw new UserError('no kit.yaml here: install the kit first (npx hero-factory install)');
+  const kit = readRecord(kitFile, 'kit/1');
+  const upstream = process.env.HERO_FACTORY_UPSTREAM || kit.upstream;
+  if (g.originSlug(root)?.toLowerCase() === String(kit.upstream).split('/').slice(-2).join('/').toLowerCase()) throw new UserError('this is the upstream kit itself; nothing to update from');
+  if (g.git(root, ['status', '--porcelain']).stdout.trim()) throw new UserError('commit or stash your changes first');
+  const f = g.git(root, ['fetch', '-q', upstream, 'main']);
+  if (f.status !== 0) throw new UserError(`could not fetch ${upstream}: ${f.stderr.trim()}`);
+  const up = g.gitOk(root, ['rev-parse', 'FETCH_HEAD']).trim();
+  const upKit = parseYaml(g.gitOk(root, ['show', `${up}:kit.yaml`])) as Rec;
+  const back = g.currentBranch(root);
+  const base = g.baseBranch(root);
+  const stem = `hero-factory/update-${upKit.version}-${now().slice(0, 10)}`;
+  let branch = stem;
+  for (let i = 2; g.git(root, ['rev-parse', '--verify', '-q', `refs/heads/${branch}`]).status === 0; i++) branch = `${stem}-${i}`;
+  g.gitOk(root, ['switch', '-q', '-c', branch, base]);
+  try {
+    for (const p of upKit.kit_paths as string[]) {
+      g.git(root, ['rm', '-r', '-q', '--ignore-unmatch', '--', p.replace(/\/$/, '')]);
+      if (g.git(root, ['cat-file', '-e', `${up}:${p.replace(/\/$/, '')}`]).status === 0) g.gitOk(root, ['checkout', up, '--', p.replace(/\/$/, '')]);
+    }
+    // keep the user's own checks exactly as they were
+    if (g.git(root, ['cat-file', '-e', `${base}:checks/local`]).status === 0) {
+      g.git(root, ['rm', '-r', '-q', '--cached', '--ignore-unmatch', '--', 'checks/local']);
+      rmSync(join(root, 'checks', 'local'), { recursive: true, force: true });
+      g.gitOk(root, ['checkout', base, '--', 'checks/local']);
+    }
+    const rulesFile = existsSync(join(root, RULES_IN_INSTALLED_REPO)) ? RULES_IN_INSTALLED_REPO : 'AGENTS.md';
+    writeFileSync(join(root, rulesFile), g.gitOk(root, ['show', `${up}:AGENTS.md`]));
+    const upSettings = join(mkdtempSync(join(tmpdir(), 'hf-up-')), 'settings.json');
+    writeFileSync(upSettings, g.gitOk(root, ['show', `${up}:.claude/settings.json`]));
+    mergeSettingsFile(root, upSettings);
+    g.gitOk(root, ['add', '-A', '--', '.']);
+    if (!g.git(root, ['diff', '--cached', '--name-only']).stdout.trim()) {
+      g.gitOk(root, ['switch', '-q', back ?? '-']);
+      g.git(root, ['branch', '-q', '-D', branch]);
+      return `Already up to date with ${upstream} (kit ${upKit.version}).`;
+    }
+    g.gitOk(root, ['commit', '-q', '-m', `hero-factory: update the kit to ${upKit.version}`]);
+    const files = g.gitOk(root, ['diff', '--name-only', `${base}...HEAD`]).trim().split('\n');
+    if (o.dryRun || g.offline()) return `Prepared ${branch} (${files.length} file(s)); not pushed${o.dryRun ? ' (dry run)' : ' (offline)'}. Review it, then push it and open a PR into ${base.replace(/^origin\//, '')}.`;
+    const p = g.git(root, ['push', '-q', '-u', 'origin', `HEAD:refs/heads/${branch}`]);
+    if (p.status !== 0) throw new UserError(`could not push ${branch}: ${p.stderr.trim()}`);
+    const pr = createPr(root, {
+      title: `Update hero-factory to ${upKit.version}`,
+      head: branch,
+      base: base.replace(/^origin\//, ''),
+      body: `Kit-owned files from ${upstream} at ${up.slice(0, 12)} (kit ${kit.version} → ${upKit.version}). Your checks/local/ is unchanged; .claude/settings.json was merged, not replaced.\n\nFiles:\n${files.map((x) => `- ${x}`).join('\n')}\n\n_Opened by \`hero-factory update\`._`,
+    });
+    return `Opened PR #${pr.number}: ${pr.url}. Merging it is yours.`;
+  } finally {
+    if (back && g.currentBranch(root) !== back) g.git(root, ['switch', '-q', back]);
+  }
+}
+

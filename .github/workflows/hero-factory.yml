@@ -1,0 +1,20 @@
+# The PR gate: the same housekeeping checks a hero runs before `hero-factory pr`, on every pull request.
+name: hero-factory check
+on:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  check:
+    name: hero-factory check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.x'
+      - run: npm install --prefix tools/hero-factory --no-audit --no-fund
+      - name: check pr
+        run: node tools/hero-factory.ts check pr --base "$(git merge-base HEAD "origin/${{ github.base_ref }}")"
