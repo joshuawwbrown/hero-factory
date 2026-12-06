@@ -162,13 +162,15 @@ claude -p "hero launch-docs" --allowedTools "Bash(node tools/hero-factory.ts *)"
 ## How it works
 
 ```mermaid
-flowchart LR
+flowchart TB
   subgraph S["Every session"]
+    direction LR
     B["boot: read the folder back, take the lease"] --> T["turn: journal entry, commit, push"]
     T --> T
     T --> F["flush at ~30% context: brief, release the lease"]
   end
   subgraph P["The playbook, for each change"]
+    direction LR
     R["research (ranger)"] -->|check| SP["spec (the hero)"]
     SP -->|check| E["execute (smith)"]
     E -->|check| V["review (wizard)"]
