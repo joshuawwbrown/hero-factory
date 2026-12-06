@@ -9,9 +9,17 @@ jobs:
     name: hero-factory check
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
+      # actions/checkout can't fetch from a repo with SHA-256 object ids; a plain clone works with either.
+      - name: checkout
+        env:
+          TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          REF: ${{ github.event.pull_request.number && format('refs/pull/{0}/head', github.event.pull_request.number) || github.sha }}
+        run: |
+          auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          git -c http.extraheader="$auth" clone --quiet --no-checkout "https://github.com/$REPO.git" .
+          git -c http.extraheader="$auth" fetch --quiet origin "$REF"
+          git checkout --quiet --detach FETCH_HEAD
       - uses: actions/setup-node@v4
         with:
           node-version: '22.x'
