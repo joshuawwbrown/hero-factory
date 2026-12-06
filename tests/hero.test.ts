@@ -1,0 +1,199 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import YAML from 'yaml';
+import { world, hf, git } from './helpers.ts';
+
+const y = (p: string) => YAML.parse(readFileSync(p, 'utf8'));
+
+function newHero(c: string, id = 'launch-docs') {
+  const r = hf(c, ['new', id, 'Rewrite the setup guide', '--done-when', 'A new user installs without help']);
+  assert.equal(r.status, 0, r.err);
+  return r;
+}
+
+test('new, boot, turn, flush: the record lands on the heroes branch, not the working branch', () => {
+  const { clones, origin } = world(1);
+  const c = clones[0];
+  newHero(c);
+  const boot = hf(c, ['boot', 'launch-docs', '--request', 'hero launch-docs']);
+  assert.equal(boot.status, 0, boot.err);
+  assert.match(boot.out, /# Hero launch-docs: WRITING as S-0001/);
+  assert.match(boot.out, /Q-001 question: What does "done" look like/);
+  assert.match(boot.out, /a\) A new user installs without help \(recommended\)/);
+  const turn = hf(c, ['turn', 'launch-docs', '--asked', 'hero launch-docs', '--did', 'Read the briefing', '--did', 'Asked Q-001', '--next', 'Wait for Q-001']);
+  assert.equal(turn.status, 0, turn.err);
+  assert.match(turn.out, /S-0001 turn 1 recorded\. Recorded on heroes and pushed/);
+  // the working branch is untouched
+  assert.equal(git(c, 'status', '--porcelain'), '');
+  assert.equal(git(c, 'rev-parse', '--abbrev-ref', 'HEAD'), 'main');
+  // the origin has it
+  const session = git(origin, 'show', 'heroes:missions/launch-docs/journal/S-0001.yaml');
+  assert.match(session, /did:\n\s+- Read the briefing/);
+  const flush = hf(c, ['flush']);
+  assert.equal(flush.status, 0, flush.err);
+  const lease = YAML.parse(git(origin, 'show', 'heroes:missions/launch-docs/lease.yaml'));
+  assert.ok(lease.released);
+  const s = YAML.parse(git(origin, 'show', 'heroes:missions/launch-docs/journal/S-0001.yaml'));
+  assert.equal(s.closed_as, 'flushed');
+});
+
+test('a second checkout is READ-ONLY while the lease is live, and writes after a flush', () => {
+  const { clones } = world(2);
+  const [a, b] = clones;
+  newHero(a);
+  assert.equal(hf(a, ['boot', 'launch-docs', '--request', 'go']).status, 0);
+  const rb = hf(b, ['boot', 'launch-docs', '--request', 'go too']);
+  assert.equal(rb.status, 0, rb.err);
+  assert.match(rb.out, /READ-ONLY/);
+  const tb = hf(b, ['turn', 'launch-docs', '--asked', 'x', '--did', 'y', '--next', 'z']);
+  assert.notEqual(tb.status, 0);
+  assert.match(tb.err, /does not hold launch-docs's lease/);
+  assert.equal(hf(a, ['turn', 'launch-docs', '--asked', 'first', '--did', 'wrote the plan', '--next', 'draft']).status, 0);
+  assert.equal(hf(a, ['flush', 'launch-docs']).status, 0);
+  const rb2 = hf(b, ['boot', 'launch-docs', '--request', 'carry on']);
+  assert.match(rb2.out, /WRITING as S-0002/);
+  assert.match(rb2.out, /Last session: S-0001 \(flushed\)/);
+  assert.match(rb2.out, /did wrote the plan; next: draft/);
+});
+
+test('an expired lease is taken and the old session is marked abandoned', () => {
+  const { clones } = world(2);
+  const [a, b] = clones;
+  newHero(a);
+  hf(a, ['boot', 'launch-docs', '--request', 'go']);
+  const later = new Date(Date.now() + 45 * 60_000).toISOString();
+  const rb = hf(b, ['boot', 'launch-docs', '--request', 'next day'], { HERO_FACTORY_NOW: later });
+  assert.match(rb.out, /WRITING as S-0002/);
+  assert.match(rb.out, /Marked S-0001 abandoned/);
+  // a: its next turn is refused, because b now holds the hero on the branch
+  const ta = hf(a, ['turn', 'launch-docs', '--asked', 'x', '--did', 'y', '--next', 'z'], { HERO_FACTORY_NOW: later });
+  assert.notEqual(ta.status, 0);
+  assert.match(ta.err, /another session wrote launch-docs/);
+});
+
+test('two heroes from two checkouts keep each other\'s folders', () => {
+  const { clones, origin } = world(2);
+  const [a, b] = clones;
+  newHero(a, 'one');
+  newHero(b, 'two');
+  hf(a, ['boot', 'one', '--request', 'x']);
+  hf(b, ['boot', 'two', '--request', 'y']);
+  assert.equal(hf(a, ['turn', 'one', '--asked', 'q', '--did', 'd', '--next', 'n']).status, 0);
+  assert.equal(hf(b, ['turn', 'two', '--asked', 'q', '--did', 'd', '--next', 'n']).status, 0);
+  const ls = git(origin, 'ls-tree', '--name-only', 'heroes', 'missions/');
+  assert.deepEqual(ls.split('\n').sort(), ['missions/one', 'missions/two']);
+  const list = hf(a, ['list']);
+  assert.match(list.out, /- one \(active\)\n- two \(active\)/);
+});
+
+test('a fresh clone restores the hero folder from the heroes branch on boot', () => {
+  const { clones } = world(2);
+  const [a, b] = clones;
+  newHero(a);
+  hf(a, ['boot', 'launch-docs', '--request', 'x']);
+  hf(a, ['flush']);
+  assert.ok(!existsSync(join(b, 'missions/launch-docs')));
+  const r = hf(b, ['boot', 'launch-docs', '--request', 'y']);
+  assert.equal(r.status, 0, r.err);
+  assert.ok(existsSync(join(b, 'missions/launch-docs/hero.yaml')));
+});
+
+test('boot repairs missing files and says so', () => {
+  const { clones } = world(1);
+  const c = clones[0];
+  newHero(c);
+  hf(c, ['boot', 'launch-docs', '--request', 'x']);
+  hf(c, ['flush']);
+  const fs = require_fs();
+  fs.rmSync(join(c, 'missions/launch-docs/plan.yaml'));
+  const r = hf(c, ['boot', 'launch-docs', '--request', 'y']);
+  assert.match(r.out, /Repaired: plan\.yaml/);
+});
+
+function require_fs() {
+  return process.getBuiltinModule('node:fs') as typeof import('node:fs');
+}
+
+test('Q-001: answering sets done_when and records a decision with the human\'s words', () => {
+  const { clones } = world(1);
+  const c = clones[0];
+  newHero(c);
+  hf(c, ['boot', 'launch-docs', '--request', 'x']);
+  const r = hf(c, ['answer', 'launch-docs', 'Q-001', '--answer', 'b', '--words', 'b: a new user installs in under ten minutes on Windows too']);
+  assert.equal(r.status, 0, r.err);
+  const hero = y(join(c, 'missions/launch-docs/hero.yaml'));
+  assert.equal(hero.done_when, 'b: a new user installs in under ten minutes on Windows too');
+  const d = y(join(c, 'missions/launch-docs/decisions/D-001.yaml'));
+  assert.equal(d.from, 'Q-001');
+  assert.equal(d.source, 'S-0001 turn 1');
+  const again = hf(c, ['answer', 'launch-docs', 'Q-001', '--answer', 'a', '--words', 'x']);
+  assert.match(again.err, /already answered/);
+});
+
+test('ask: a question needs options and a recommendation; a request has neither', () => {
+  const { clones } = world(1);
+  const c = clones[0];
+  newHero(c);
+  hf(c, ['boot', 'launch-docs', '--request', 'x']);
+  const bad = hf(c, ['ask', 'launch-docs', '--kind', 'question', '--title', 'Keep Windows?', '--option', 'a: keep', '--option', 'b: move']);
+  assert.match(bad.err, /--recommended/);
+  const q = hf(c, ['ask', 'launch-docs', '--kind', 'question', '--title', 'Keep Windows?', '--context', 'two steps differ', '--option', 'a: keep it inline', '--option', 'b: own page', '--recommended', 'b']);
+  assert.match(q.out, /Filed Q-002/);
+  const r = hf(c, ['ask', 'launch-docs', '--kind', 'request', '--title', 'Grant repo access', '--context', 'needs write to docs repo']);
+  assert.match(r.out, /Filed R-001/);
+  const done = hf(c, ['answer', 'launch-docs', 'R-001', '--words', 'done, added you']);
+  assert.match(done.out, /R-001 marked done/);
+  const dec = hf(c, ['decide', 'launch-docs', '--title', 'Use npm, not yarn', '--words', 'stick with npm']);
+  assert.match(dec.out, /Recorded D-001/);
+});
+
+test('put validates the schema and protects CLI-owned records', () => {
+  const { clones } = world(1);
+  const c = clones[0];
+  newHero(c);
+  hf(c, ['boot', 'launch-docs', '--request', 'x']);
+  const good = hf(c, ['put', 'missions/launch-docs/plan.yaml', JSON.stringify({ schema: 'plan/1', steps: [{ id: 1, title: 'Inventory', status: 'todo', check: 'human' }] })]);
+  assert.equal(good.status, 0, good.err);
+  const bad = hf(c, ['put', 'missions/launch-docs/plan.yaml', JSON.stringify({ schema: 'plan/1', steps: [{ id: 1, title: 'x', status: 'started', check: 'human' }] })]);
+  assert.notEqual(bad.status, 0);
+  assert.match(bad.err, /steps\[0\]\.status must be one of todo \| doing \| done \| dropped/);
+  const lease = hf(c, ['put', 'missions/launch-docs/lease.yaml', JSON.stringify({ schema: 'lease/1' })]);
+  assert.match(lease.err, /written by the CLI itself/);
+  const outside = hf(c, ['put', 'docs/x.yaml', JSON.stringify({ schema: 'plan/1', steps: [] })]);
+  assert.match(outside.err, /only inside missions/);
+  const unknown = hf(c, ['put', 'missions/launch-docs/x.yaml', JSON.stringify({ schema: 'nope/1' })]);
+  assert.match(unknown.err, /unknown schema nope\/1/);
+});
+
+test('new refuses a duplicate id, and needs a proposal for done-when', () => {
+  const { clones } = world(1);
+  const c = clones[0];
+  newHero(c);
+  assert.match(hf(c, ['new', 'launch-docs', 'again', '--done-when', 'x']).err, /already exists/);
+  assert.match(hf(c, ['new', 'other', 'mission']).err, /--done-when is required/);
+  assert.match(hf(c, ['new', 'Bad_Id', 'mission', '--done-when', 'x']).err, /kebab-case/);
+});
+
+test('offline: commits locally and says it did not push', () => {
+  const { clones, origin } = world(1);
+  const c = clones[0];
+  const r = hf(c, ['new', 'quiet', 'm', '--done-when', 'd'], { HERO_FACTORY_OFFLINE: '1' });
+  assert.match(r.out, /NOT pushed \(offline\)/);
+  assert.equal(sh_status(origin, ['rev-parse', '--verify', '-q', 'heroes']), 1);
+  assert.ok(git(c, 'rev-parse', 'heroes'));
+});
+
+function sh_status(cwd: string, args: string[]) {
+  const cp = process.getBuiltinModule('node:child_process') as typeof import('node:child_process');
+  return cp.spawnSync('git', args, { cwd }).status;
+}
+
+test('help and help --json list every command', () => {
+  const { clones } = world(1);
+  const r = hf(clones[0], ['help', '--json']);
+  const names = JSON.parse(r.out).map((c: { name: string }) => c.name);
+  for (const n of ['new', 'boot', 'turn', 'ask', 'answer', 'decide', 'put', 'check', 'waive', 'pr', 'flush', 'list']) assert.ok(names.includes(n), n);
+  writeFileSync(join(clones[0], 'x'), '');
+});
