@@ -50,7 +50,7 @@ test('scratch files, big files, ownerless TODOs and merge markers fail', () => {
   file(c, 'debug.log', 'x\n');
   file(c, 'notes.md.orig', 'x\n');
   file(c, 'big.txt', 'x'.repeat(101 * 1024));
-  file(c, 'src/a.ts', '// TODO fix this\n// TODO(sam) fine\nconst t = 1; // FIXME: later\n');
+  file(c, 'src/a.ts', '// TODO fix this\n// TODO(sam) fine\nconst t = 1; // FIXME: later\n'); // hero-factory: allow
   file(c, 'src/b.txt', 'a\n<<<<<<< HEAD\nb\n=======\nc\n>>>>>>> main\n');
   const r = hf(c, ['check', 'pr']);
   assert.equal(r.status, 1);
