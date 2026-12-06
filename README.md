@@ -171,15 +171,11 @@ flowchart LR
   F -.->|next session| B
 ```
 
-Each change, during the turns:
+Each change, during the turns. Every arrow is a check that leaves a receipt:
 
 ```mermaid
 flowchart LR
-  R["research (ranger)"] -->|check| SP["spec (the hero)"]
-  SP -->|check| E["execute (smith)"]
-  E -->|check| V["review (wizard)"]
-  V -->|check| X["fix (smith)"]
-  X -->|check| PR["pr: opened only with every receipt"]
+  R["research<br/>ranger"] --> SP["spec<br/>hero"] --> E["execute<br/>smith"] --> V["review<br/>wizard"] --> X["fix<br/>smith"] --> PR["pr"]
 ```
 
 A hero is a Claude Code session following the `hero` skill. Its memory is one folder:
