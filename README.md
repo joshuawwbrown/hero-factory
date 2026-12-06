@@ -161,24 +161,25 @@ claude -p "hero launch-docs" --allowedTools "Bash(node tools/hero-factory.ts *)"
 
 ## How it works
 
+Each session:
+
 ```mermaid
-flowchart TB
-  subgraph S["Every session"]
-    direction LR
-    B["boot: read the folder back, take the lease"] --> T["turn: journal entry, commit, push"]
-    T --> T
-    T --> F["flush at ~30% context: brief, release the lease"]
-  end
-  subgraph P["The playbook, for each change"]
-    direction LR
-    R["research (ranger)"] -->|check| SP["spec (the hero)"]
-    SP -->|check| E["execute (smith)"]
-    E -->|check| V["review (wizard)"]
-    V -->|check| X["fix (smith)"]
-    X -->|check| PR["pr: opened only with every receipt"]
-  end
-  T -.-> R
+flowchart LR
+  B["boot: read the folder back, take the lease"] --> T["turn: journal entry, commit, push"]
+  T -->|every reply| T
+  T --> F["flush at ~30% context: brief, release the lease"]
   F -.->|next session| B
+```
+
+Each change, during the turns:
+
+```mermaid
+flowchart LR
+  R["research (ranger)"] -->|check| SP["spec (the hero)"]
+  SP -->|check| E["execute (smith)"]
+  E -->|check| V["review (wizard)"]
+  V -->|check| X["fix (smith)"]
+  X -->|check| PR["pr: opened only with every receipt"]
 ```
 
 A hero is a Claude Code session following the `hero` skill. Its memory is one folder:
