@@ -80,7 +80,7 @@ export const COMMANDS: Command[] = [
   },
   {
     name: 'answer',
-    usage: 'answer <id> <Q-nnn|R-nnn> [--answer <option>] --words "<the human\'s words>" [--withdraw]',
+    usage: 'answer <id> <Q-nnn|R-nnn> [--answer <option> | --answer declined for a request] --words "<the human\'s words>" [--withdraw]',
     does: "close a question or request with the human's verbatim words; a question's answer records a decision",
     bools: ['withdraw'],
     run: (argv) => {

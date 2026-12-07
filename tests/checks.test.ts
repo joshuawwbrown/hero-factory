@@ -263,3 +263,11 @@ test('checks_off turns off style checks only; safety checks keep running', () =>
   assert.doesNotMatch(after, /pr\/scratch-files/);
   assert.match(after, /pr\/secrets src\/a\.ts:1 \[github-token\]/, 'a safety check cannot be turned off');
 });
+
+test('secrets: a password read from a call is code, not a literal', () => {
+  const c = repo();
+  file(c, 'src/db.ts', 'const password = getPassword();\nconst pw = { password: "hunter2hunter2" };\n'); // hero-factory: allow
+  const r = hf(c, ['check', 'pr', '--', 'src/db.ts']);
+  assert.doesNotMatch(r.out, /src\/db\.ts:1 /);
+  assert.match(r.out, /src\/db\.ts:2 \[password-literal\]/);
+});

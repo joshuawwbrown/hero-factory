@@ -236,10 +236,13 @@ export function cmdUpdate(root: string, o: { dryRun?: boolean } = {}): string {
   const upstream = process.env.HERO_FACTORY_UPSTREAM || kit.upstream;
   if (g.originSlug(root)?.toLowerCase() === String(kit.upstream).split('/').slice(-2).join('/').toLowerCase()) throw new UserError('this is the upstream kit itself; nothing to update from');
   if (g.git(root, ['status', '--porcelain']).stdout.trim()) throw new UserError('commit or stash your changes first');
-  const f = g.git(root, ['fetch', '-q', upstream, 'main']);
-  if (f.status !== 0) throw new UserError(`could not fetch ${upstream}: ${f.stderr.trim()}`);
-  const up = g.gitOk(root, ['rev-parse', 'FETCH_HEAD']).trim();
-  const upKit = parseYaml(g.gitOk(root, ['show', `${up}:kit.yaml`])) as Rec;
+  // a fresh clone, not a fetch: a fetch fails when the two repos use different object formats
+  // (SHA-1 and SHA-256), and a clone doesn't care
+  const src = mkdtempSync(join(tmpdir(), 'hf-upstream-'));
+  const cl = run('git', ['clone', '-q', '--depth', '1', '--branch', 'main', /^[a-z]+:\/\//.test(upstream) || /^git@/.test(upstream) ? upstream : `file://${resolve(upstream)}`, src]);
+  if (cl.status !== 0) throw new UserError(`could not clone ${upstream}: ${cl.stderr.trim()}`);
+  const up = g.gitOk(src, ['rev-parse', 'HEAD']).trim();
+  const upKit = parseYaml(readFileSync(join(src, 'kit.yaml'), 'utf8')) as Rec;
   const back = g.currentBranch(root);
   const base = g.baseBranch(root);
   const stem = `hero-factory/update-${upKit.version}-${now().slice(0, 10)}`;
@@ -249,15 +252,12 @@ export function cmdUpdate(root: string, o: { dryRun?: boolean } = {}): string {
   try {
     for (const p of upKit.kit_paths as string[]) {
       if (p === SKILL && skill !== 'hero') continue; // the repo's own hero skill stays; ours is placed below
-      g.git(root, ['rm', '-r', '-q', '--ignore-unmatch', '--', p.replace(/\/$/, '')]);
-      if (g.git(root, ['cat-file', '-e', `${up}:${p.replace(/\/$/, '')}`]).status === 0) g.gitOk(root, ['checkout', up, '--', p.replace(/\/$/, '')]);
+      const rel = p.replace(/\/$/, '');
+      g.git(root, ['rm', '-r', '-q', '--ignore-unmatch', '--', rel]);
+      rmSync(join(root, rel), { recursive: true, force: true });
+      if (existsSync(join(src, rel))) cpSync(join(src, rel), join(root, rel), { recursive: true, filter: (s) => !/(^|[\\/])(node_modules|\.git)([\\/]|$)/.test(s.slice(src.length)) && !/^[\\/]checks[\\/]local[\\/]/.test(s.slice(src.length)) });
     }
-    if (skill !== 'hero') {
-      const tmp = mkdtempSync(join(tmpdir(), 'hf-skill-'));
-      const arc = run('sh', ['-c', `git archive "${up}" "${SKILL}" | tar -x -C "${tmp}"`], { cwd: root });
-      if (arc.status !== 0) throw new UserError(`could not read the upstream skill: ${arc.stderr.trim()}`);
-      placeSkill(root, skill, join(tmp, SKILL));
-    }
+    if (skill !== 'hero') placeSkill(root, skill, join(src, SKILL));
     // keep the user's own checks exactly as they were
     if (g.git(root, ['cat-file', '-e', `${base}:checks/local`]).status === 0) {
       g.git(root, ['rm', '-r', '-q', '--cached', '--ignore-unmatch', '--', 'checks/local']);
@@ -265,10 +265,8 @@ export function cmdUpdate(root: string, o: { dryRun?: boolean } = {}): string {
       g.gitOk(root, ['checkout', base, '--', 'checks/local']);
     }
     const rulesFile = existsSync(join(root, RULES_IN_INSTALLED_REPO)) ? RULES_IN_INSTALLED_REPO : 'AGENTS.md';
-    writeFileSync(join(root, rulesFile), g.gitOk(root, ['show', `${up}:AGENTS.md`]));
-    const upSettings = join(mkdtempSync(join(tmpdir(), 'hf-up-')), 'settings.json');
-    writeFileSync(upSettings, g.gitOk(root, ['show', `${up}:.claude/settings.json`]));
-    mergeSettingsFile(root, upSettings);
+    writeFileSync(join(root, rulesFile), readFileSync(join(src, 'AGENTS.md'), 'utf8'));
+    mergeSettingsFile(root, join(src, '.claude', 'settings.json'));
     g.gitOk(root, ['add', '-A', '--', '.']);
     if (!g.git(root, ['diff', '--cached', '--name-only']).stdout.trim()) {
       g.gitOk(root, ['switch', '-q', back ?? '-']);
@@ -289,6 +287,7 @@ export function cmdUpdate(root: string, o: { dryRun?: boolean } = {}): string {
     return `Opened PR #${pr.number}: ${pr.url}. Merging it is yours.`;
   } finally {
     if (back && g.currentBranch(root) !== back) g.git(root, ['switch', '-q', back]);
+    rmSync(src, { recursive: true, force: true });
   }
 }
 

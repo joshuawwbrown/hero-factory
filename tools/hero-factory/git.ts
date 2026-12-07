@@ -239,8 +239,11 @@ export function ensureHooks(root: string, o: { evenWithoutDir?: boolean } = {}):
   if (current === '.githooks') return { on: true, message: null };
   if (current) return { on: false, message: `core.hooksPath is ${current}, not .githooks: the kit's pre-commit and pre-push hooks are not running here. Call .githooks/pre-commit and .githooks/pre-push from your own hooks.` };
   if (!o.evenWithoutDir && !existsSync(join(root, '.githooks'))) return { on: false, message: null };
+  // hooks already in .git/hooks stop running once core.hooksPath points elsewhere: say so
+  const gitHooks = join(gitOk(root, ['rev-parse', '--git-common-dir']).trim(), 'hooks');
+  const own = existsSync(join(root, gitHooks)) || existsSync(gitHooks) ? readdirSync(existsSync(gitHooks) ? gitHooks : join(root, gitHooks)).filter((f) => !f.endsWith('.sample')) : [];
   git(root, ['config', 'core.hooksPath', '.githooks']);
-  return { on: true, message: 'Turned on the git hooks for this clone (core.hooksPath = .githooks).' };
+  return { on: true, message: `Turned on the git hooks for this clone (core.hooksPath = .githooks).${own.length ? ` Your own hooks in .git/hooks (${own.join(', ')}) no longer run: call them from .githooks/ if you need them.` : ''}` };
 }
 
 /** Scrub secrets and personal contact data from a hero's records before they are committed. */

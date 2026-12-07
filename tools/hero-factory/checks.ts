@@ -192,7 +192,7 @@ export function cmdCheck(root: string, stage: string, o: { task?: string; base?:
     lines.push(`Receipt: ${relative(root, join(wd, 'receipts', `${st}.yaml`))}`);
     if (st === 'review') lines.push(recordFindings(root, wd));
   }
-  if (!ok) lines.push('Fix what failed and run the check again. If a check is wrong in this case, ask the human, then: node tools/hero-factory.ts waive <task> <check> --words "<their words>"');
+  if (!ok) lines.push(wd ? `Fix what failed and run the check again. If a check is wrong in this case, ask the human, then: node tools/hero-factory.ts waive ${relative(root, wd)} <check> --words "<their words>"` : 'Fix what failed and try again.');
   return { ok, report: lines.join('\n'), runs };
 }
 

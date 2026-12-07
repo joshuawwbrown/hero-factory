@@ -180,10 +180,12 @@ test('update: kit files from upstream on a branch; checks/local and merged setti
   cpSync(KIT, up, { recursive: true, filter: (s) => !/node_modules|[\\/]\.git([\\/]|$)|[\\/]dist([\\/]|$)/.test(s) });
   writeFileSync(join(up, 'kit.yaml'), readFileSync(join(up, 'kit.yaml'), 'utf8').replace(/^version: .*$/m, 'version: 0.2.0'));
   writeFileSync(join(up, 'checks/pr/file-size.ts'), readFileSync(join(up, 'checks/pr/file-size.ts'), 'utf8') + '// v0.2.0\n');
-  git(up, 'init', '-q', '-b', 'main');
+  // the upstream is SHA-256 (as this repo is) and the app SHA-1 (as most are): a fetch between them fails
+  git(up, 'init', '-q', '--object-format=sha256', '-b', 'main');
   git(up, 'add', '-A');
   git(up, '-c', 'user.name=u', '-c', 'user.email=u@example.invalid', 'commit', '-q', '-m', 'kit 0.2.0');
   const app = appRepo();
+  assert.equal(git(app, 'rev-parse', '--show-object-format'), 'sha1');
   hf(app, ['install', app]);
   git(app, 'add', '-A');
   git(app, 'commit', '-q', '-m', 'install kit');
@@ -300,4 +302,21 @@ test('Hero records are scrubbed of secrets and personal contact data before they
   const j = git(origin, 'show', 'heroes:missions/h1/journal/S-0001.yaml');
   assert.doesNotMatch(j, /ghp_a{36}|someone@gmail|AKIAB{16}/);
   assert.match(j, /<removed-github-token>[\s\S]*<removed-personal-email>[\s\S]*<removed-aws-access-key>/);
+});
+
+test('Booting a second hero in one checkout flushes the first, so its lease is not orphaned', () => {
+  const { c, origin } = booted();
+  assert.equal(hf(c, ['new', 'h2', 'other', '--done-when', 'done']).status, 0);
+  const b = hf(c, ['boot', 'h2', '--request', 'switch']);
+  assert.match(b.out, /Flushed h1's session S-0001 first/);
+  assert.match(git(origin, 'show', 'heroes:missions/h1/journal/S-0001.yaml'), /closed_as: flushed/);
+  assert.match(hf(c, ['list']).out, /h2 \(.*S-0001 holds the lease until/);
+});
+
+test('A request can be answered as declined', () => {
+  const { c } = booted();
+  hf(c, ['ask', 'h1', '--kind', 'request', '--title', 'Merge PR 3', '--context', 'ready']);
+  const r = hf(c, ['answer', 'h1', 'R-001', '--answer', 'declined', '--words', 'no, not yet']);
+  assert.match(r.out, /R-001 marked declined/);
+  assert.match(readFileSync(join(c, 'missions/h1/inbox/R-001.yaml'), 'utf8'), /answer: declined/);
 });

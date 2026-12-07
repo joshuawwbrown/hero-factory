@@ -10,7 +10,11 @@ export const SECRETS: [string, RegExp][] = [ // hero-factory: allow
   ['google-api-key', /\bAIza[0-9A-Za-z_-]{35}\b/],
   ['npm-token', /\bnpm_[A-Za-z0-9]{36}\b/],
   ['private-key', /-----BEGIN ([A-Z]+ )?PRIVATE KEY-----[\s\S]*?(-----END ([A-Z]+ )?PRIVATE KEY-----|$)/],
-  ['password-literal', /\b(password|passwd|secret|api_?key|access_?token)\b\s*[:=]\s*['"]?[^'"\s]{8,}['"]?/i],
+  ['password-literal', /\b(password|passwd|secret|api_?key|access_?token)\b\s*[:=]\s*['"][^'"\s]{8,}['"]/i],
+];
+/** In prose (a hero's records), an unquoted value counts too: "password: hunter2hunter2". */
+const PROSE: [string, RegExp][] = [ // hero-factory: allow
+  ['password-literal', /\b(password|passwd|secret|api_?key|access_?token)\b\s*[:=]\s*[^'"\s(){}]{8,}/i],
 ];
 export const PERSONAL: [string, RegExp][] = [ // hero-factory: allow
   ['personal-email', /\b[A-Za-z0-9._%+-]+@(gmail|googlemail|yahoo|hotmail|outlook|live|icloud|me|aol|proton|protonmail|gmx)\.[a-z.]{2,6}\b/i],
@@ -21,7 +25,7 @@ export const PERSONAL: [string, RegExp][] = [ // hero-factory: allow
 export function redact(text: string): { text: string; found: string[] } {
   const found: string[] = [];
   let out = text;
-  for (const [cls, re] of [...SECRETS, ...PERSONAL]) {
+  for (const [cls, re] of [...SECRETS, ...PROSE, ...PERSONAL]) {
     const g = new RegExp(re.source, re.flags.includes('g') ? re.flags : re.flags + 'g');
     out = out.replace(g, () => {
       found.push(cls);

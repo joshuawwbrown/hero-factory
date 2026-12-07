@@ -2,7 +2,7 @@
 import { readSettings } from './settings.ts';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync, cpSync } from 'node:fs';
 import { join, resolve, relative } from 'node:path';
-import { readRecord, tryRead, writeRecord, type Rec } from './records.ts';
+import { readRecord, tryRead, writeRecord, type Rec, parseYaml } from './records.ts';
 import { HERO_ID } from './schemas.ts';
 import { clock, isDir, now, pad, skillName, UserError } from './util.ts';
 import * as g from './git.ts';
@@ -191,6 +191,12 @@ export function cmdBoot(root: string, id: string, request: string, opts: { takeO
   const mine = l.session?.hero === id && lease?.session === l.session.id && !lease?.released;
   if (leaseLive(lease) && !mine && !opts.takeOver) {
     return briefing(root, id, { mode: 'READ-ONLY', reason: `${lease!.session} holds the lease until ${lease!.expires}. Do not write; tell the human, or wait for it to expire.`, unreachable, notes });
+  }
+  // one open session per checkout: booting another hero flushes the one this checkout holds
+  if (l.session && l.session.hero !== id && ourSession(root, l.session.hero)) {
+    const other = l.session;
+    cmdFlush(root, other.hero);
+    notes.push(`Flushed ${other.hero}'s session ${other.id} first: a checkout runs one hero at a time.`);
   }
   const fixed = repair(root, id);
   if (fixed.length) notes.push(`Repaired: ${fixed.join(', ')}`);
@@ -411,10 +417,10 @@ export function cmdAnswer(root: string, id: string, qid: string, o: { answer?: s
     return `${qid} withdrawn.`;
   }
   let answer = o.answer;
-  if (q.kind === 'request') answer = 'done';
+  if (q.kind === 'request') answer = o.answer === 'declined' ? 'declined' : 'done';
   else if (!answer || !q.options.some((x: Rec) => x.id === answer)) throw new UserError(`--answer must be one of ${q.options.map((x: Rec) => x.id).join(', ')}`);
   writeRecord(p, { ...q, state: 'answered', answer, words: o.words, answered_in: source });
-  if (q.kind === 'request') return `${qid} marked done.`;
+  if (q.kind === 'request') return `${qid} marked ${answer}.`;
   const chosen = q.options.find((x: Rec) => x.id === answer);
   const did = nextId(join(dir, 'decisions'), 'D', 3);
   writeRecord(join(dir, 'decisions', `${did}.yaml`), { schema: 'decision/1', id: did, title: `${q.title} ${chosen.text}`, words: o.words, source, from: qid, at: now() });
@@ -504,7 +510,11 @@ export function cmdList(root: string): string {
       const txt = g.git(root, ['show', `${tip}:missions/${id}/hero.yaml`]).stdout;
       status = (txt.match(/^status: (\w+)/m) ?? [])[1] ?? '';
     }
-    return `- ${id}${status ? ` (${status})` : ''}`;
+    // who holds the lease, from the branch (or the local copy)
+    const lt = tip ? g.git(root, ['show', `${tip}:missions/${id}/lease.yaml`]).stdout : '';
+    const lease = lt ? (parseYaml(lt) as Rec) : tryRead(join(heroDir(root, id), 'lease.yaml'), 'lease/1');
+    const held = lease && leaseLive(lease) ? `; ${lease.session} holds the lease until ${lease.expires}` : '';
+    return `- ${id}${status ? ` (${status}${held})` : held ? ` (${held.slice(2)})` : ''}`;
   });
   if (fp && fp !== 'offline') lines.push(`(could not fetch ${g.HEROES()}: ${fp})`);
   return lines.join('\n');
