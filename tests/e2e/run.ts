@@ -122,7 +122,7 @@ const mainAtStart = git(join(WORK, 'origin.git'), 'rev-parse', 'main').out;
 {
   const { dir, s } = session('2-new', '2-new.txt');
   check(s.name, 'the heroes branch exists', branches().includes('heroes'));
-  check(s.name, 'mission.yaml', heroFile('mission.yaml').status === 0);
+  check(s.name, 'hero.yaml (the mission)', heroFile('hero.yaml').status === 0);
   const plan = heroFile('plan.yaml').out;
   check(s.name, 'plan.yaml has at least two steps', (plan.match(/^\s*- id:/gm) ?? []).length >= 2, `${(plan.match(/^\s*- id:/gm) ?? []).length} steps`);
   check(s.name, 'brief.md was written', heroFile('brief.md').status === 0);
