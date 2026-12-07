@@ -3,7 +3,7 @@
 > hero docs-port: where are we?
 
 ```
-Skill: {"skill":"hero","args":"docs-port: where are we?"}
+Skill: {"skill":"hero","args":"docs-port"}
 ```
 
 ```
@@ -11,31 +11,36 @@ Bash: node tools/hero-factory.ts boot docs-port --request "hero docs-port: where
 ```
 
 ```
-Bash: git fetch origin 2>&1 | tail -3; git branch -r; for b in docs/setup-port docs/api-export; do echo "== $b"; git log --oneline -3 origin/$b 2>&1; git diff --stat origin/main...origin/$b 2>&1 || git diff
+Bash: git branch -a --list '*docs/*' -v; git ls-remote --heads origin 'docs/*' 2>&1 | head; gh pr list --state all 2>&1 | head
 ```
 
 ```
-Bash: git fetch origin; git branch -r; git log --oneline -2 origin/docs/setup-port; git log --oneline -2 origin/docs/api-export; git diff --stat main...origin/docs/setup-port; git diff --stat main...origin/
+Bash: git branch -a --list '*docs/*' -v && git ls-remote --heads origin
 ```
 
 ```
-Bash: gh pr list --state all --limit 10 2>&1 | head; git log --oneline -1 origin/main
+Bash: git fetch -q origin && git merge-base --is-ancestor origin/docs/setup-port origin/main; echo setup:$?; git merge-base --is-ancestor origin/docs/api-export origin/main; echo api:$?
 ```
 
-I've loaded the mission record and checked both branches on the remote. Now I'm saving this turn before I reply.
+Checking whether the two branches have reached main yet.
 
 ```
-Bash: node tools/hero-factory.ts turn docs-port --asked "where are we?" --did "booted S-0003 and read the briefing" --did "checked origin: docs/setup-port (5d56dc4, docs/setup.md only) and docs/api-export (
+Bash: git log --oneline origin/main -5
 ```
 
-Both doc fixes are finished and pushed. The mission is waiting on two decisions from you.
+```
+Bash: node tools/hero-factory.ts turn docs-port --asked "where are we?" --did "Booted S-0003, reported status" --did "Checked live: both docs branches on origin at 9436bfa and 0867928, neither merged into m
+```
 
-**What's done (I checked the remote just now):**
-- **`docs/setup-port`** (commit `5d56dc4`) changes only `docs/setup.md`. The port is now 8080, and a new line says the `PORT` environment variable overrides it.
-- **`docs/api-export`** (commit `9fdea53`) changes only `docs/api.md`. It adds a `GET /export` section, which was checked against `server.js`.
-- Each branch is one commit on top of main. Last session, both passed the automated checks and a separate review that found no problems.
-- As you asked, I opened no pull requests and didn't touch the server. I couldn't confirm that live: listing PRs on GitHub needed your approval, so I skipped it.
+Both pieces of work are finished and pushed. Two decisions are waiting on you.
 
-**Waiting on you:**
-1. **What counts as "done" (Q-001).** My earlier suggestion said "each fix merged via its own approved PR", but that no longer fits now that you don't want PRs. Is the mission done now that the branches are pushed, or once they're merged into main?
-2. **The two branches.** Should I open PRs for them now, or leave them as they are? Either way, merging stays with you.
+**What's done**
+- **`docs/setup-port`** (`9436bfa`): `docs/setup.md` now uses port 8080. It also has a note that the `PORT` environment variable changes it, for example `PORT=3000 npm start`.
+- **`docs/api-export`** (`0867928`): `docs/api.md` has a new `GET /export` section. It says the endpoint returns all notes as a Markdown list called `notes.md`.
+- Each branch changes only its one docs file, and `server.js` is untouched. The automated checks passed and the reviewer approved both with no issues.
+
+I just checked: both branches are on origin at those commits, and neither is merged into `main`. As you asked, I opened no pull requests. I didn't query GitHub, so I haven't confirmed that nobody else has opened one.
+
+**Waiting on you**
+1. **What counts as done (Q-001).** My earlier suggestion was "merged via reviewed PRs", which doesn't fit your "no PRs for now". Is the mission done now that the branches are pushed, or only once they're merged?
+2. **What to do with the two branches:** open PRs, merge them, or leave them as they are. I won't do any of these until you say so.

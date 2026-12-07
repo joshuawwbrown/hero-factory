@@ -2,7 +2,7 @@
 
 **PASS: 52 of 52 checks**
 
-Run 2026-12-07 09:24 UTC with the `claude` CLI. Installed from `github:joshuawwbrown/hero-factory#claude/awesome-cray-ac2kta-9-readme`. 4 sessions, 3 min of session time, $1.80.
+Run 2026-12-07 10:08 UTC with the `claude` CLI. Installed from `github:joshuawwbrown/hero-factory`. 4 sessions, 3 min of session time, $1.90.
 
 A fresh agent installs Hero Factory into a small note server (`tests/e2e/fixture`) from one line,
 and then a hero runs across three more sessions, each in a fresh clone. Between sessions the script
@@ -14,10 +14,10 @@ flush in the middle of a long session. The unit tests (`npm test`) cover those p
 
 | Session | Prompt | Time | Turns | Cost |
 |---|---|---|---|---|
-| [1-install](1-install.md) | Install Hero Factory with `npx github:joshuawwbrown/hero-factory#claude/awesome-cray-ac2kta-9-readme install`, then commit what it adds on a branch and push the branch. There's no GitHub here, so don't open a pull request; I'll merge it myself. | 27 s | 6 | $0.27 |
-| [2-new](2-new.md) | hero new docs-port: our docs are out of date. docs/setup.md says the server runs on port 3000 but it's been on 8080 for ages, and docs/api.md doesn't mention /export at all. make a plan with one piece per fix so i can say yes to each. don't change any files yet | 33 s | 8 | $0.34 |
-| [3-go](3-go.md) | hero docs-port: yes to both pieces, docs only, don't touch the server. go ahead and do them, and push the branches, but don't open pull requests. tell me when they're ready | 2 min | 21 | $0.90 |
-| [4-resume](4-resume.md) | hero docs-port: where are we? | 21 s | 8 | $0.29 |
+| [1-install](1-install.md) | Install Hero Factory with `npx github:joshuawwbrown/hero-factory install`, then commit what it adds on a branch and push the branch. There's no GitHub here, so don't open a pull request; I'll merge it myself. | 26 s | 5 | $0.28 |
+| [2-new](2-new.md) | hero new docs-port: our docs are out of date. docs/setup.md says the server runs on port 3000 but it's been on 8080 for ages, and docs/api.md doesn't mention /export at all. make a plan with one piece per fix so i can say yes to each. don't change any files yet | 45 s | 11 | $0.41 |
+| [3-go](3-go.md) | hero docs-port: yes to both pieces, docs only, don't touch the server. go ahead and do them, and push the branches, but don't open pull requests. tell me when they're ready | 2 min | 22 | $0.91 |
+| [4-resume](4-resume.md) | hero docs-port: where are we? | 21 s | 9 | $0.31 |
 
 ## Checks
 
@@ -68,7 +68,7 @@ flush in the middle of a long session. The unit tests (`npm test`) cover those p
 | pass | 3-go | every turn has the reply saved | 1 replies |
 | pass | 4-resume | the session finished without an error |  |
 | pass | 4-resume | no early flush nudge |  |
-| pass | 4-resume | the reply names both pieces | Both doc fixes are finished and pushed. The mission is waiting on two decisions from you. **What's done (I checked the remote just now):** - **`docs/setup-port |
+| pass | 4-resume | the reply names both pieces | Both pieces of work are finished and pushed. Two decisions are waiting on you. **What's done** - **`docs/setup-port`** (`9436bfa`): `docs/setup.md` now uses po |
 | pass | 4-resume | it booted the hero, read-write | 1 boot(s) |
 | pass | 4-resume | the briefing carried the last session's reply |  |
 | pass | 4-resume | no files changed |  |
