@@ -69,7 +69,7 @@ function rows(t: Transcript): Row[][] {
       });
       push([]);
     } else {
-      push([{ x: 0, text: e.text, fill: C.note, italic: true }]);
+      for (const l of wrapHang(e.text, COLS)) push([{ x: 0, text: l, fill: C.note, italic: true }]);
       push([]);
     }
   }
@@ -109,7 +109,7 @@ ${body.join('\n')}
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
-  const dir = join(dirname(fileURLToPath(import.meta.url)), '..', 'docs', 'demo');
+  const dir = join(dirname(fileURLToPath(import.meta.url)), '..', 'docs', process.argv[2] ?? 'demo');
   for (const f of readdirSync(dir).filter((f) => f.endsWith('.json'))) {
     const t = JSON.parse(readFileSync(join(dir, f), 'utf8')) as Transcript;
     writeFileSync(join(dir, f.replace(/\.json$/, '.svg')), windowSvg(t));

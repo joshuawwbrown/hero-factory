@@ -50,7 +50,12 @@ hf turn <id> --asked "<their request, short>" --did "<one thing>" --did "<anothe
 This commits and pushes the record. A Stop hook blocks once if you forget, and saves your reply on
 the turn, so what you tell the human is in the record too. Keep `plan.yaml` and
 `next.yaml` current with `hf put` when they change. `next` says whose move it is: `who: hero`
-or `who: human`.
+or `who: human`. Their shapes (`hf put` validates them; `status` is todo, doing, done or dropped):
+
+```
+hf put missions/<id>/plan.yaml '{"schema":"plan/1","steps":[{"id":1,"title":"Fix the port in setup.md","status":"todo","check":"human approves Q-002","links":[]}]}'
+hf put missions/<id>/next.yaml '{"schema":"next/1","items":[{"text":"Answer Q-002","who":"human"}]}'
+```
 
 ## The inbox: questions and requests
 

@@ -1,0 +1,18 @@
+schema: spec/1
+goal: Tell a new user in docs/setup.md what to do when port 8080 is already taken, using only what the server does today.
+outputs:
+  - docs/setup.md
+references:
+  - server.js
+  - docs/setup.md
+instructions: 'Docs only: do not change server.js or anything but docs/setup.md (the human said not to touch the server before Monday). After the numbered steps, add a short section headed "If port 8080 is taken". Quote the exact error server.js prints, with 8080 filled in: port 8080 is in use: set PORT to another port. Say the server then exits. Give the fix: run PORT=8081 npm start, then open http://localhost:8081/notes instead. Note that PORT=8081 npm start is the macOS/Linux shell form. Keep the tone and brevity of the existing guide. Leave steps 1 to 4 unchanged.'
+acceptance:
+  - The section quotes the error exactly as server.js prints it for port 8080.
+  - The fix command and the URL to open use the same port.
+  - Steps 1 to 4 are byte-for-byte unchanged.
+  - Only docs/setup.md differs from the docs/setup-port branch.
+checks:
+  - 'grep -qF "port 8080 is in use: set PORT to another port" docs/setup.md'
+  - grep -qF "PORT=8081 npm start" docs/setup.md
+  - grep -qF "localhost:8081/notes" docs/setup.md
+  - git diff --quiet docs/setup-port -- server.js

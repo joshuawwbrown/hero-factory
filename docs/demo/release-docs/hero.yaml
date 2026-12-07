@@ -1,0 +1,7 @@
+schema: hero/1
+id: release-docs
+mission: "Fix the tinynote docs so a new hire (Nick, starting Monday) can set it up and run the migration from them: correct port, port-in-use recovery, and document GET /export."
+done_when: Someone new can follow docs/setup.md and docs/api.md as written, with nothing else, to get tinynote running on 8080 (or another port via PORT if 8080 is taken) and pull a full export from GET /export, with each change merged by its own PR.
+status: active
+started: 2026-12-07T06:29:55+00:00
+repos: []

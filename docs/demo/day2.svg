@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 847 1848" width="847" height="1848" role="img" aria-label="Day 2: claude in ~/tinynote, another fresh clone">
+<style>text{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;font-size:14px;white-space:pre;dominant-baseline:middle}</style>
+<rect width="100%" height="100%" rx="10" fill="#16181d" stroke="#3a3f4a"/>
+<path d="M10 0.5h827a9.5 9.5 0 0 1 9.5 9.5v18h-846v-18a9.5 9.5 0 0 1 9.5-9.5z" fill="#22252c"/>
+<circle cx="20" cy="14" r="5" fill="#4a4f59"/><circle cx="38" cy="14" r="5" fill="#4a4f59"/><circle cx="56" cy="14" r="5" fill="#4a4f59"/>
+<text x="423.5" y="15" text-anchor="middle"><tspan fill="#8b93a1">Day 2: claude in ~/tinynote, another fresh clone</tspan></text>
+<rect x="12" y="40" width="823" height="88" rx="4" fill="#2a2e36"/>
+<text y="55"><tspan x="20" fill="#8b93a1">&gt;</tspan><tspan x="36.8" fill="#c9ccd3">hero release-docs: morning. your done thing is fine. yes to all three, and 2 is docs only,</tspan></text>
+<text y="75"><tspan x="20" fill="#8b93a1"> </tspan><tspan x="36.8" fill="#c9ccd3">dont touch the server before monday. good catch on the export, add that as a 4th piece but</tspan></text>
+<text y="95"><tspan x="20" fill="#8b93a1"> </tspan><tspan x="36.8" fill="#c9ccd3">just write it up for now, dont build it. go ahead and do 1-3, dont open the PRs, just tell</tspan></text>
+<text y="115"><tspan x="20" fill="#8b93a1"> </tspan><tspan x="36.8" fill="#c9ccd3">me when theyre ready and ill look tonight</tspan></text>
+<text y="155"><tspan x="20" fill="#6fdc7c">⏺</tspan><tspan x="36.8" font-weight="700" fill="#e6e8ec">Skill(hero)</tspan></text>
+<text y="175"><tspan x="36.8" fill="#8b93a1">⎿</tspan><tspan x="62" fill="#8b93a1">Launching skill: hero</tspan></text>
+<text y="215"><tspan x="20" fill="#6fdc7c">⏺</tspan><tspan x="36.8" font-weight="700" fill="#e6e8ec">Bash(node tools/hero-factory.ts boot release-docs --request "morning. your done thing is fine.</tspan></text>
+<text y="235"><tspan x="36.8" fill="#e6e8ec">yes to all three, …")</tspan></text>
+<text y="255"><tspan x="36.8" fill="#8b93a1">⎿</tspan><tspan x="62" fill="#8b93a1"># Hero release-docs: WRITING as S-0002</tspan></text>
+<text y="275"><tspan x="62" fill="#8b93a1">## Plan (0 of 3 done)</tspan></text>
+<text y="295"><tspan x="62" fill="#8b93a1">## Inbox (4 open): Q-001 done-when, Q-002 to Q-004 one per piece</tspan></text>
+<text y="315"><tspan x="62" fill="#8b93a1">## Last session: S-0001 (flushed), its last turns</tspan></text>
+<text y="335"><tspan x="62" fill="#8b93a1">Its last reply to the human (turn 1):</tspan></text>
+<text y="355"><tspan x="62" fill="#8b93a1">&gt; … Something to know before Nick's migration: the export leaves out note ids, and a note</tspan></text>
+<text y="375"><tspan x="62" fill="#8b93a1">that contains a line break breaks the one-line-per-note format. …</tspan></text>
+<text y="415"><tspan x="20" fill="#6fdc7c">⏺</tspan><tspan x="36.8" font-weight="700" fill="#e6e8ec">Bash(node tools/hero-factory.ts answer release-docs Q-001 --answer a --words 'morning. your</tspan></text>
+<text y="435"><tspan x="36.8" fill="#e6e8ec">done thing is fine. …' &amp;&amp; …)</tspan></text>
+<text y="455"><tspan x="36.8" fill="#8b93a1">⎿</tspan><tspan x="62" fill="#8b93a1">Q-001 answered (a); recorded D-001. done_when is now: Someone new can follow</tspan></text>
+<text y="475"><tspan x="62" fill="#8b93a1">docs/setup.md and docs/api.md as written, …</tspan></text>
+<text y="495"><tspan x="62" fill="#8b93a1">Q-002 answered (a); recorded D-002.</tspan></text>
+<text y="515"><tspan x="62" fill="#8b93a1">Q-003 answered (a); recorded D-003.</tspan></text>
+<text y="535"><tspan x="62" fill="#8b93a1">Q-004 answered (a); recorded D-004.</tspan></text>
+<text y="575"><tspan x="20" fill="#6fdc7c">⏺</tspan><tspan x="36.8" font-weight="700" fill="#e6e8ec">Bash(node tools/hero-factory.ts decide release-docs --title "Piece 2 is docs only: do not</tspan></text>
+<text y="595"><tspan x="36.8" fill="#e6e8ec">touch server.js before Monday" --words '…' &amp;&amp; …)</tspan></text>
+<text y="615"><tspan x="36.8" fill="#8b93a1">⎿</tspan><tspan x="62" fill="#8b93a1">Recorded D-005: Piece 2 is docs only: do not touch server.js before Monday</tspan></text>
+<text y="635"><tspan x="62" fill="#8b93a1">Recorded D-006: Add piece 4 (export vs the migration): write it up only, do not build it</tspan></text>
+<text y="655"><tspan x="62" fill="#8b93a1">Recorded D-007: Do pieces 1-3 on branches but do not open the PRs; human reviews tonight</tspan></text>
+<text y="695"><tspan x="20" fill="#6fdc7c">⏺</tspan><tspan x="36.8" font-weight="700" fill="#e6e8ec">Bash(git switch -c docs/setup-port &amp;&amp; … put missions/release-docs/work/setup-port/spec.yaml</tspan></text>
+<text y="715"><tspan x="36.8" fill="#e6e8ec">'{…}' &amp;&amp; node tools/hero-factory.ts check spec …)</tspan></text>
+<text y="735"><tspan x="36.8" fill="#8b93a1">⎿</tspan><tspan x="62" fill="#8b93a1">Switched to a new branch 'docs/setup-port'</tspan></text>
+<text y="755"><tspan x="62" fill="#8b93a1">check spec --task missions/release-docs/work/setup-port: 1 check(s), 1 path(s)</tspan></text>
+<text y="775"><tspan x="62" fill="#8b93a1">PASS (0 warning(s))</tspan></text>
+<text y="815"><tspan x="20" fill="#6fdc7c">⏺</tspan><tspan x="36.8" font-weight="700" fill="#e6e8ec">writer(Write piece 1 port fix)</tspan></text>
+<text y="835"><tspan x="36.8" fill="#8b93a1">⎿</tspan><tspan x="62" fill="#8b93a1">I changed step 4 of docs/setup.md to read Open http://localhost:8080/notes. … Nothing</tspan></text>
+<text y="855"><tspan x="62" fill="#8b93a1">else in the file changed, and I didn't commit.</tspan></text>
+<text y="895"><tspan x="20" fill="#6fdc7c">⏺</tspan><tspan x="36.8" font-weight="700" fill="#e6e8ec">Bash(git diff &amp;&amp; node tools/hero-factory.ts check execute --task</tspan></text>
+<text y="915"><tspan x="36.8" fill="#e6e8ec">missions/release-docs/work/setup-port)</tspan></text>
+<text y="935"><tspan x="36.8" fill="#8b93a1">⎿</tspan><tspan x="62" fill="#8b93a1">-4. Open http://localhost:3000/notes.</tspan></text>
+<text y="955"><tspan x="62" fill="#8b93a1">+4. Open http://localhost:8080/notes.</tspan></text>
+<text y="975"><tspan x="62" fill="#8b93a1">check execute --task missions/release-docs/work/setup-port: 2 check(s), 1 path(s)</tspan></text>
+<text y="995"><tspan x="62" fill="#8b93a1">PASS (0 warning(s))</tspan></text>
+<text y="1035"><tspan x="20" fill="#6fdc7c">⏺</tspan><tspan x="36.8" font-weight="700" fill="#e6e8ec">reviewer(Review piece 1 port fix)</tspan></text>
+<text y="1055"><tspan x="36.8" fill="#8b93a1">⎿</tspan><tspan x="62" fill="#8b93a1">{ "schema": "review/1", "verdict": "approve", "findings": [] }</tspan></text>
+<text y="1095"><tspan x="20" fill="#6fdc7c">⏺</tspan><tspan x="36.8" font-weight="700" fill="#e6e8ec">Bash(… check review … &amp;&amp; git commit -qam "docs: setup guide points at port 8080" &amp;&amp; node</tspan></text>
+<text y="1115"><tspan x="36.8" fill="#e6e8ec">tools/hero-factory.ts check pr …)</tspan></text>
+<text y="1135"><tspan x="36.8" fill="#8b93a1">⎿</tspan><tspan x="62" fill="#8b93a1">check review: PASS</tspan></text>
+<text y="1155"><tspan x="62" fill="#8b93a1">check pr --task missions/release-docs/work/setup-port: 10 check(s), 1 path(s)</tspan></text>
+<text y="1175"><tspan x="62" fill="#8b93a1">PASS (0 warning(s))</tspan></text>
+<text y="1215"><tspan x="20" font-style="italic" fill="#6b7280">… the same for piece 2 (stacked on piece 1; the hero also starts a second server on the busy</tspan></text>
+<text y="1235"><tspan x="20" font-style="italic" fill="#6b7280">port to see the real error) and for piece 3, then the piece 4 write-up …</tspan></text>
+<text y="1275"><tspan x="20" fill="#e6e8ec">⏺</tspan><tspan x="36.8" fill="#e6e8ec">Pieces 1–3 are ready for you to look at tonight. Each is committed on its own local branch,</tspan></text>
+<text y="1295"><tspan x="36.8" fill="#e6e8ec">and no PRs are open. I haven't pushed the branches either. Say if you want them pushed so you</tspan></text>
+<text y="1315"><tspan x="36.8" fill="#e6e8ec">can see them on the remote.</tspan></text>
+<text y="1335"><tspan x="36.8" fill="#e6e8ec"></tspan></text>
+<text y="1355"><tspan x="36.8" fill="#e6e8ec">- Piece 1, docs/setup-port: setup.md step 4 now says localhost:8080 instead of 3000</tspan></text>
+<text y="1375"><tspan x="36.8" fill="#e6e8ec">- Piece 2, docs/setup-port-in-use (built on top of piece 1): New "If port 8080 is taken"</tspan></text>
+<text y="1395"><tspan x="36.8" fill="#e6e8ec">  section in setup.md: the exact error, then PORT=8081 npm start and localhost:8081/notes</tspan></text>
+<text y="1415"><tspan x="36.8" fill="#e6e8ec">- Piece 3, docs/api-export: New GET /export section in api.md: format, example, and limits (no</tspan></text>
+<text y="1435"><tspan x="36.8" fill="#e6e8ec">  ids, notes with line breaks span several lines, empty export)</tspan></text>
+<text y="1455"><tspan x="36.8" fill="#e6e8ec"></tspan></text>
+<text y="1475"><tspan x="36.8" fill="#e6e8ec">- Checks: each piece went through the full playbook. A separate reviewer approved each one</tspan></text>
+<text y="1495"><tspan x="36.8" fill="#e6e8ec">  with no findings, and the repo's pre-PR checks pass on all three branches. The PRs can be</tspan></text>
+<text y="1515"><tspan x="36.8" fill="#e6e8ec">  opened straight from these branches.</tspan></text>
+<text y="1535"><tspan x="36.8" fill="#e6e8ec">- Piece 2 is docs only: server.js hasn't changed on any branch. I also tested the error</tspan></text>
+<text y="1555"><tspan x="36.8" fill="#e6e8ec">  message by starting a second server while 8080 was in use. It printed port 8080 is in use:</tspan></text>
+<text y="1575"><tspan x="36.8" fill="#e6e8ec">  set PORT to another port and exited, and starting with PORT=8081 worked.</tspan></text>
+<text y="1595"><tspan x="36.8" fill="#e6e8ec">- Piece 2's PR goes after piece 1's, since both edit setup.md.</tspan></text>
+<text y="1615"><tspan x="36.8" fill="#e6e8ec">- Possible gap: the port-in-use note only gives the macOS/Linux form of the command (PORT=8081</tspan></text>
+<text y="1635"><tspan x="36.8" fill="#e6e8ec">  npm start). If Nick is on Windows, it needs another line.</tspan></text>
+<text y="1655"><tspan x="36.8" fill="#e6e8ec"></tspan></text>
+<text y="1675"><tspan x="36.8" fill="#e6e8ec">Piece 4 (export) is written up, not built: it's in</tspan></text>
+<text y="1695"><tspan x="36.8" fill="#e6e8ec">missions/release-docs/work/export-migration/writeup.md.</tspan></text>
+<text y="1715"><tspan x="36.8" fill="#e6e8ec">- /export is the wrong source for the migration. It drops note ids, and a note containing a</tspan></text>
+<text y="1735"><tspan x="36.8" fill="#e6e8ec">  line break gets split across lines.</tspan></text>
+<text y="1755"><tspan x="36.8" fill="#e6e8ec">- GET /notes (or the notes.json file the server keeps notes in) already has the ids, text and</tspan></text>
+<text y="1775"><tspan x="36.8" fill="#e6e8ec">  timestamps with line breaks kept. Nick can probably use that with no code change.</tspan></text>
+<text y="1795"><tspan x="36.8" fill="#e6e8ec">- If that isn't enough, adding a JSON export would be a small change after Monday.</tspan></text>
+<text y="1815"><tspan x="36.8" fill="#e6e8ec">- To close piece 4 I need one answer: what does the migration read, and does it need note ids?</tspan></text>
+</svg>

@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 847 1528" width="847" height="1528" role="img" aria-label="Day 1: claude in ~/tinynote, a fresh clone">
+<style>text{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;font-size:14px;white-space:pre;dominant-baseline:middle}</style>
+<rect width="100%" height="100%" rx="10" fill="#16181d" stroke="#3a3f4a"/>
+<path d="M10 0.5h827a9.5 9.5 0 0 1 9.5 9.5v18h-846v-18a9.5 9.5 0 0 1 9.5-9.5z" fill="#22252c"/>
+<circle cx="20" cy="14" r="5" fill="#4a4f59"/><circle cx="38" cy="14" r="5" fill="#4a4f59"/><circle cx="56" cy="14" r="5" fill="#4a4f59"/>
+<text x="423.5" y="15" text-anchor="middle"><tspan fill="#8b93a1">Day 1: claude in ~/tinynote, a fresh clone</tspan></text>
+<rect x="12" y="40" width="823" height="128" rx="4" fill="#2a2e36"/>
+<text y="55"><tspan x="20" fill="#8b93a1">&gt;</tspan><tspan x="36.8" fill="#c9ccd3">hero new release-docs: ok so nick starts on monday and he's going to set up tinynote from</tspan></text>
+<text y="75"><tspan x="20" fill="#8b93a1"> </tspan><tspan x="36.8" fill="#c9ccd3">our docs, which are kind of a mess. setup guide still says port 3000 but the server's been</tspan></text>
+<text y="95"><tspan x="20" fill="#8b93a1"> </tspan><tspan x="36.8" fill="#c9ccd3">on 8080 forever, and if 8080 is taken it just dies and theres nothing in the docs about</tspan></text>
+<text y="115"><tspan x="20" fill="#8b93a1"> </tspan><tspan x="36.8" fill="#c9ccd3">that. also the api doc doesn't have /export at all and thats the thing he actually needs for</tspan></text>
+<text y="135"><tspan x="20" fill="#8b93a1"> </tspan><tspan x="36.8" fill="#c9ccd3">the migration. can you get a hero going on this and make a plan? split it so i can say yes</tspan></text>
+<text y="155"><tspan x="20" fill="#8b93a1"> </tspan><tspan x="36.8" fill="#c9ccd3">to each piece separately. dont change any files yet, i want to see the plan first</tspan></text>
+<text y="195"><tspan x="20" fill="#6fdc7c">⏺</tspan><tspan x="36.8" font-weight="700" fill="#e6e8ec">Skill(hero)</tspan></text>
+<text y="215"><tspan x="36.8" fill="#8b93a1">⎿</tspan><tspan x="62" fill="#8b93a1">Launching skill: hero</tspan></text>
+<text y="255"><tspan x="20" fill="#6fdc7c">⏺</tspan><tspan x="36.8" font-weight="700" fill="#e6e8ec">Bash(cat docs/setup.md docs/api.md &amp;&amp; grep -n "PORT\|8080\|3000\|listen\|export\|EADDRINUSE"</tspan></text>
+<text y="275"><tspan x="36.8" fill="#e6e8ec">server.js …)</tspan></text>
+<text y="295"><tspan x="36.8" fill="#8b93a1">⎿</tspan><tspan x="62" fill="#8b93a1">4. Open http://localhost:3000/notes.</tspan></text>
+<text y="315"><tspan x="62" fill="#8b93a1">5:const PORT = Number(process.env.PORT) || 8080;</tspan></text>
+<text y="335"><tspan x="62" fill="#8b93a1">36:  if (e.code === 'EADDRINUSE') console.error(`port ${PORT} is in use: set PORT to</tspan></text>
+<text y="355"><tspan x="62" fill="#8b93a1">another port`);</tspan></text>
+<text y="375"><tspan x="62" fill="#8b93a1">…</tspan></text>
+<text y="415"><tspan x="20" fill="#6fdc7c">⏺</tspan><tspan x="36.8" font-weight="700" fill="#e6e8ec">Bash(node tools/hero-factory.ts new release-docs "Fix the tinynote docs so a new hire (Nick,</tspan></text>
+<text y="435"><tspan x="36.8" fill="#e6e8ec">starting Monday) can set it up …" --done-when "Someone new can follow docs/setup.md and</tspan></text>
+<text y="455"><tspan x="36.8" fill="#e6e8ec">docs/api.md as written …" &amp;&amp; node tools/hero-factory.ts boot release-docs …)</tspan></text>
+<text y="475"><tspan x="36.8" fill="#8b93a1">⎿</tspan><tspan x="62" fill="#8b93a1">Created missions/release-docs/ and filed Q-001 (done when).</tspan></text>
+<text y="495"><tspan x="62" fill="#8b93a1">Recorded on heroes and pushed.</tspan></text>
+<text y="515"><tspan x="62" fill="#8b93a1"># Hero release-docs: WRITING as S-0001</tspan></text>
+<text y="535"><tspan x="62" fill="#8b93a1">…</tspan></text>
+<text y="555"><tspan x="62" fill="#8b93a1">- Turned on the git hooks for this clone (core.hooksPath = .githooks).</tspan></text>
+<text y="595"><tspan x="20" fill="#6fdc7c">⏺</tspan><tspan x="36.8" font-weight="700" fill="#e6e8ec">Bash(node tools/hero-factory.ts put missions/release-docs/plan.yaml</tspan></text>
+<text y="615"><tspan x="36.8" fill="#e6e8ec">'{"schema":"plan/1","steps":[ … ]}' &amp;&amp; node tools/hero-factory.ts put</tspan></text>
+<text y="635"><tspan x="36.8" fill="#e6e8ec">missions/release-docs/next.yaml …)</tspan></text>
+<text y="655"><tspan x="36.8" fill="#8b93a1">⎿</tspan><tspan x="62" fill="#8b93a1">Wrote missions/release-docs/plan.yaml (plan/1).</tspan></text>
+<text y="675"><tspan x="62" fill="#8b93a1">Wrote missions/release-docs/next.yaml (next/1).</tspan></text>
+<text y="715"><tspan x="20" fill="#6fdc7c">⏺</tspan><tspan x="36.8" font-weight="700" fill="#e6e8ec">Bash(node tools/hero-factory.ts ask release-docs --kind question --title "Approve piece 1: fix</tspan></text>
+<text y="735"><tspan x="36.8" fill="#e6e8ec">the port in setup.md (3000 to 8080)?" … --recommended a &amp;&amp; …)</tspan></text>
+<text y="755"><tspan x="36.8" fill="#8b93a1">⎿</tspan><tspan x="62" fill="#8b93a1">Filed Q-002: Approve piece 1: fix the port in setup.md (3000 to 8080)?. …</tspan></text>
+<text y="775"><tspan x="62" fill="#8b93a1">Filed Q-003: Approve piece 2: add a port-in-use note to setup.md?. …</tspan></text>
+<text y="795"><tspan x="62" fill="#8b93a1">Filed Q-004: Approve piece 3: document GET /export in api.md?. …</tspan></text>
+<text y="835"><tspan x="20" fill="#6fdc7c">⏺</tspan><tspan x="36.8" font-weight="700" fill="#e6e8ec">Bash(node tools/hero-factory.ts turn release-docs --asked "start a hero for the docs fixes,</tspan></text>
+<text y="855"><tspan x="36.8" fill="#e6e8ec">plan split into separately approvable pieces, no file changes yet" …)</tspan></text>
+<text y="875"><tspan x="36.8" fill="#8b93a1">⎿</tspan><tspan x="62" fill="#8b93a1">S-0001 turn 1 recorded. Recorded on heroes and pushed.</tspan></text>
+<text y="915"><tspan x="20" fill="#e6e8ec">⏺</tspan><tspan x="36.8" fill="#e6e8ec">I've started the hero release-docs and written the plan. Nothing in the repo has changed: the</tspan></text>
+<text y="935"><tspan x="36.8" fill="#e6e8ec">plan lives only in the mission folder, which git ignores here.</tspan></text>
+<text y="955"><tspan x="36.8" fill="#e6e8ec"></tspan></text>
+<text y="975"><tspan x="36.8" fill="#e6e8ec">I checked server.js before writing it. The default port is 8080. When 8080 is taken, the</tspan></text>
+<text y="995"><tspan x="36.8" fill="#e6e8ec">server prints port 8080 is in use: set PORT to another port and exits. GET /export exists but</tspan></text>
+<text y="1015"><tspan x="36.8" fill="#e6e8ec">isn't in the docs.</tspan></text>
+<text y="1035"><tspan x="36.8" fill="#e6e8ec"></tspan></text>
+<text y="1055"><tspan x="36.8" fill="#e6e8ec">Q-001: what "done" means. My proposal: someone new can follow docs/setup.md and docs/api.md</tspan></text>
+<text y="1075"><tspan x="36.8" fill="#e6e8ec">with no other help, get tinynote running (on 8080, or on another port via PORT if 8080 is</tspan></text>
+<text y="1095"><tspan x="36.8" fill="#e6e8ec">taken), and pull a full export from GET /export. Each change goes in through its own PR. Is</tspan></text>
+<text y="1115"><tspan x="36.8" fill="#e6e8ec">that right, or do you want something different?</tspan></text>
+<text y="1135"><tspan x="36.8" fill="#e6e8ec"></tspan></text>
+<text y="1155"><tspan x="36.8" fill="#e6e8ec">The plan. Each piece is a separate PR and needs your yes before I start it:</tspan></text>
+<text y="1175"><tspan x="36.8" fill="#e6e8ec"></tspan></text>
+<text y="1195"><tspan x="36.8" fill="#e6e8ec">- Q-002, piece 1: port in setup.md. Step 4 changes from localhost:3000/notes to</tspan></text>
+<text y="1215"><tspan x="36.8" fill="#e6e8ec">  localhost:8080/notes. It's a one-line change.</tspan></text>
+<text y="1235"><tspan x="36.8" fill="#e6e8ec">- Q-003, piece 2: what to do if 8080 is taken. This adds a short note to setup.md with the</tspan></text>
+<text y="1255"><tspan x="36.8" fill="#e6e8ec">  exact error message and the fix: PORT=8081 npm start, then open that port. It edits the same</tspan></text>
+<text y="1275"><tspan x="36.8" fill="#e6e8ec">  file as piece 1, so it goes in after piece 1.</tspan></text>
+<text y="1295"><tspan x="36.8" fill="#e6e8ec">- Q-004, piece 3: document /export in api.md. It returns a notes.md download with one line per</tspan></text>
+<text y="1315"><tspan x="36.8" fill="#e6e8ec">  note, written as - text (timestamp).</tspan></text>
+<text y="1335"><tspan x="36.8" fill="#e6e8ec"></tspan></text>
+<text y="1355"><tspan x="36.8" fill="#e6e8ec">Something to know before Nick's migration: the export leaves out note ids, and a note that</tspan></text>
+<text y="1375"><tspan x="36.8" fill="#e6e8ec">contains a line break breaks the one-line-per-note format. If the migration needs ids, or you</tspan></text>
+<text y="1395"><tspan x="36.8" fill="#e6e8ec">have multi-line notes, the export may not be enough for it. For Q-004 you can choose:</tspan></text>
+<text y="1415"><tspan x="36.8" fill="#e6e8ec">- (a) document it as it is and state those limits plainly (my recommendation), or</tspan></text>
+<text y="1435"><tspan x="36.8" fill="#e6e8ec">- (b) do (a), and also open a separate question on whether the export is good enough for the</tspan></text>
+<text y="1455"><tspan x="36.8" fill="#e6e8ec">  migration.</tspan></text>
+<text y="1475"><tspan x="36.8" fill="#e6e8ec"></tspan></text>
+<text y="1495"><tspan x="36.8" fill="#e6e8ec">You can answer each one separately, for example: "Q-001 yes, Q-002 yes, Q-003 yes, Q-004 b".</tspan></text>
+</svg>

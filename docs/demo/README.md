@@ -1,28 +1,32 @@
 # The demo run
 
-What the commands printed during the demo mission, saved as they came out. The hero's own records
-are in [missions/demo/](../../missions/demo/), and the change it produced is
-[missions/demo/work/setup-guide/change.diff](../../missions/demo/work/setup-guide/change.diff).
+Two real Claude Code sessions with Hero Factory, a day apart, on a small note server called
+tinynote. Each session ran headless (`claude -p`) in its own fresh clone, so the second one knew
+only what the first had pushed to the `heroes` branch.
 
-The sample app was a small note server with a thin setup guide. The hero ran the playbook once:
-research (a Sonnet researcher), a spec, the change (a Sonnet writer), one adversarial review (a
-different, stronger model, with fresh context), one fix, and `pr --dry-run`, because the sample's
-origin was a local repo with no GitHub behind it. Then it flushed. Day 2 booted on a fresh clone,
-with nothing local, and the briefing came back from the `heroes` branch.
+The person's two messages were written for the demo. Everything after them is the real run.
 
-The human's answer to Q-001 was given by the session that built the kit, standing in for a person;
-D-001 says so.
-
-| File | Step |
+| File | What it is |
 |---|---|
-| [01-new.txt](01-new.txt) | `new`: the hero and Q-001 |
-| [02-boot.txt](02-boot.txt) | day 1 `boot` |
-| [03-answer.txt](03-answer.txt) | the answer to Q-001, recorded as D-001 |
-| [04-check-research.txt](04-check-research.txt) | `check research` |
-| [05-check-spec.txt](05-check-spec.txt) | `check spec` |
-| [06-check-execute.txt](06-check-execute.txt) | `check execute` |
-| [07-check-review.txt](07-check-review.txt) | `check review` |
-| [08-check-fix.txt](08-check-fix.txt) | `check fix` |
-| [09-pr-dry-run.txt](09-pr-dry-run.txt) | `pr --dry-run` |
-| [10-flush.txt](10-flush.txt) | `flush` |
-| [11-day2-boot.txt](11-day2-boot.txt) | day 2 `boot`, from a fresh clone |
+| [day1.svg](day1.svg), [day2.svg](day2.svg) | the sessions as the README shows them, cut for length ("…" marks a cut) |
+| [day1.json](day1.json), [day2.json](day2.json) | what those pictures are drawn from (`node scripts/demo.ts`) |
+| [day1.md](day1.md), [day2.md](day2.md) | the full transcripts: every tool call and its result, nothing cut except output past 60 lines |
+| [release-docs/](release-docs/) | the hero's folder as the `heroes` branch held it after day 2 |
+| [release-docs/*.diff](release-docs/) | the three changes, one per branch (piece 2's branch is built on piece 1's) |
+
+The sample app: `server.js` listens on `PORT` or 8080, prints an error and exits when the port is
+taken, and serves `/notes` and `/export`. Its `docs/setup.md` said port 3000, and `docs/api.md`
+didn't mention `/export`.
+
+What earlier runs of the same demo found in the kit:
+
+- The hero raised a problem in its reply on day 1 that never reached its records, so day 2 couldn't
+  recall it. The Stop hook now saves each reply on its turn, and the next boot shows it; this run
+  has that fix.
+- The hero had to read the source to learn the plan's format (day 1 shows two failed tries). The
+  skill now shows the format; this run predates that.
+- In day 2, the gate before the reviewer refused twice: the hero had checked piece 2 against piece
+  1's branch, and the gate compares against `main`. It re-ran the check the gate's way and went on.
+
+Still open: at the end of day 2 the flush hook fired early ("hit its context limit"), because its
+default threshold is lower than a session's starting context. That one is next on the list.

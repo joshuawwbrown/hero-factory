@@ -17,8 +17,7 @@ export function kitSource(): string {
   throw new UserError('cannot find the kit files (kit.yaml) next to this CLI');
 }
 
-// The kit repo itself also un-ignores its shipped example (missions/demo/); user repos must not,
-// or a user's own hero called "demo" would be committed to code branches.
+// Hero records live on the heroes branch, never on code branches.
 export const GITIGNORE = ['node_modules/', '.hero-factory/', '/missions/'];
 export const RULES_IN_INSTALLED_REPO = 'HERO-FACTORY.md';
 

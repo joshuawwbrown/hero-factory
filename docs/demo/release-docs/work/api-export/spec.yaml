@@ -1,0 +1,17 @@
+schema: spec/1
+goal: Document GET /export in docs/api.md exactly as server.js implements it today, limits included.
+outputs:
+  - docs/api.md
+references:
+  - server.js
+  - docs/api.md
+instructions: 'Add a "## GET /export" section after POST /notes, in the same terse style. State: it returns every note as a Markdown download (content-type text/markdown, served as an attachment named notes.md); one line per note in the form - <text> (<at>), where at is the ISO 8601 time the note was created; the file ends with a newline. Give a two-line example. Then a short Limits list, stated plainly: note ids are not included; a note whose text contains a line break spans several lines, so the one-line-per-note format does not hold for it; with no notes the body is a single empty line. Do not change server.js or the existing sections.'
+acceptance:
+  - "The section matches the server.js /export handler: content-type, filename and line format."
+  - The limits about missing ids and line breaks are stated plainly.
+  - The GET /notes and POST /notes sections are byte-for-byte unchanged.
+checks:
+  - grep -qF "## GET /export" docs/api.md
+  - grep -qF "notes.md" docs/api.md
+  - grep -qF "text/markdown" docs/api.md
+  - grep -qi "id" docs/api.md

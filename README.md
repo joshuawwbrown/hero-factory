@@ -1,163 +1,80 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/art/banner-dark.svg">
   <source media="(prefers-color-scheme: light)" srcset="docs/art/banner-light.svg">
-  <img src="docs/art/banner-dark.svg" width="760" alt="Hero Factory: a small factory turns out heroes on a conveyor belt, each carrying a flag with a mission name. The front hero, flag launch-docs, leads a squad: a ranger with a map who researches, a smith with a hammer who writes, a wizard with a lens who reviews.">
+  <img src="docs/art/banner-dark.svg" width="800" alt="Hero Factory: a small pixel-art factory with a smoking chimney. Identical little heroes, each with a plumed helmet and a short sword, walk out of its door one after another and hop over a rock.">
 </picture>
 
-**A factory for long-running Claude Code heroes: one hero per mission, a squad of specialist
-subagents behind it, memory kept in files, not context.**
+Hero Factory is a kit for running long pieces of work in Claude Code. Each piece of work gets a
+**hero**: a Claude Code session with one mission, which acts as the orchestrator. The hero keeps
+its memory in files committed to git, not in the context window, so the work can run over
+separate periods of time and through many contexts; each new session reads the files back and
+carries on. The hero doesn't do the work itself. It passes each change through a fixed series of
+steps (research, spec, write, review, fix), each done by a subagent with a fresh context, and a
+program checks each step's output before the next step may start. Anything that can't be undone,
+such as merging, is left to a person.
 
-Copy it, change it, ship your own heroes. MIT.
-
-Claude Code's context ends when it fills or the session closes. A hero writes its mission, plan,
-decisions and a journal entry every turn to a folder that git keeps on a `heroes` branch, and a new
-session starts by reading that folder back in one command. Its playbook hands the work to
-subagents, and the CLI won't open a pull request until each handoff's checks have passed; commands
-you can't undo are on a deny list, and the hero is told to ask you first.
-
-- [See it](#see-it)
-- [Try it](#try-it)
+- [What it looks like](#what-it-looks-like)
+- [Install](#install)
 - [How it works](#how-it-works)
 - [Add your own checks](#add-your-own-checks)
 - [What it doesn't do](#what-it-doesnt-do)
 - [For your AI](#for-your-ai)
 - [Make your own](#make-your-own)
 
-## See it
+## What it looks like
 
-These are stills from a real run: a demo hero rewrote the setup guide of a small sample app. Every
-record it wrote is in [missions/demo/](missions/demo/), and each command's output is in
-[docs/demo/](docs/demo/). The human's answer on day 1 was given by the session that built this
-kit, standing in for a person; the hero's decision record says so.
+Two real sessions, a day apart, on a small note server. Each ran in its own fresh clone, so
+day 2 knew only what day 1 had pushed. The person's messages were written for this demo;
+everything after them is the real run, cut for length ("…" marks a cut). The full transcripts and
+the hero's records are in [docs/demo/](docs/demo/).
 
-**Day 1.** You start a hero in chat. It proposes what "done" means and files that as its first
-question, because the mission isn't agreed until you agree it.
+**Day 1.** The hero is started with one message. It reads the code, proposes what "done" means,
+writes a plan in pieces you can approve one by one, and changes nothing yet.
 
-```
-> hero new demo: rewrite our setup guide
-```
+<img src="docs/demo/day1.svg" width="800" alt="Day 1 in Claude Code. The person asks for a hero to fix tinynote's setup and API docs before a new hire starts, split into pieces, with no changes yet. Claude loads the hero skill, reads the docs and server.js, creates and boots the release-docs hero, writes a three-step plan, files one approval question per piece and records the turn. Its reply: the default port is 8080, the server already prints an error when the port is taken, /export is undocumented; a proposed definition of done; the three pieces; and a warning that the export drops note ids and splits notes that contain line breaks.">
 
-```
-# Hero demo: WRITING as S-0001
+**Day 2.** A new session in another clone. One message approves the plan. The hero boots from the
+`heroes` branch, including its own last reply, records the answers word for word, and takes each
+piece through spec, writer, checks and a review on a different model.
 
-**Mission:** Rewrite the setup guide so a new user gets a running install without help.
-**Done when:** (not agreed yet: see Q-001)
+<img src="docs/demo/day2.svg" width="800" alt="Day 2 in Claude Code. The person approves all three pieces, says piece 2 is docs only, asks for a write-up of the export problem and no pull requests yet. The hero boots and its briefing shows day 1's plan, the four open questions and its last reply, including the export warning. It records the answers as decisions D-001 to D-007, then for piece 1 creates a branch, writes and checks a spec, hands it to the writer subagent, checks the diff, gets an approving review from the reviewer subagent and commits after the pull-request checks pass. The same follows for pieces 2 and 3. Its reply lists the three branches, how each was checked, a possible gap for Windows users, and the piece 4 write-up with one question for the person.">
 
-## Inbox (1 open)
-- Q-001 question: What does "done" look like for this mission?
-  - a) A new user follows docs/setup.md from a fresh clone to a running tinynote without asking anyone. (recommended)
-  - b) Something else (say it in your own words)
-```
+## Install
 
-You answer `a`. Your words are recorded as decision D-001. Then the squad works through the
-playbook, and each handoff ends in a check that leaves a receipt:
+In Claude Code, in the repository you want a hero to work on, say:
 
 ```
-check execute --task missions/demo/work/setup-guide: 2 check(s), 2 path(s)
-PASS (0 warning(s))
-Receipt: missions/demo/work/setup-guide/receipts/execute.yaml
+Install Hero Factory with `npx github:joshuawwbrown/hero-factory install`, then commit what it adds on a branch and open a pull request.
 ```
 
-The reviewer runs on a different, stronger model, with fresh context: the spec and the diff, nothing
-else. It found one case the writer missed:
+Merge the pull request. Then, in a new session, start a hero:
 
 ```
-1. [missing-case] Step 4 invites the reader to pick another port, but steps 5 and 6 then state
-   the printed line, the browser URL and the curl command with 3000 fixed. [...]
-   → fixed: Steps 4-6 now say to use your own port in the printed line, the URL and the curl
-   command; the hero ran the steps with port 4123 and saved and read a note.
+hero new <id>: <what the mission is>
 ```
 
-The pull request's "How it was checked" section is built from the receipts (abridged here):
+and in any later session, `hero <id>` picks it up. The first boot in a clone turns on the git
+hooks and creates the `heroes` branch.
 
-```
-| Stage   | Checks                                                        | Result |
-|---------|---------------------------------------------------------------|--------|
-| research| research/sources                                              | pass   |
-| spec    | spec/spec-shape                                               | pass   |
-| execute | execute/outputs-only, execute/spec-commands                   | pass   |
-| review  | review/review-shape                                           | pass   |
-| fix     | execute/outputs-only, execute/spec-commands, fix/fix-response | pass   |
-| pr      | pr/secrets, pr/file-size, pr/page, ... (10 checks)            | pass   |
-```
+To run the install yourself instead, run `npx github:joshuawwbrown/hero-factory install` in the
+repository, commit the files it lists and merge them through a pull request.
 
-The hero files one more question for you (put the clone URL in step 2?), rewrites its brief and
-flushes. The session ends.
+It runs wherever Claude Code runs with git and Node 22.18 or later:
 
-**Day 2.** A fresh session, on a fresh clone with nothing local. You say:
+- **Claude Code on the web:** open the repository on its own, one repository per session; a
+  session with several repositories loads no project hooks or permissions. Install the GitHub
+  CLI (`gh`) in the environment if you want the hero to open pull requests.
+- **The terminal, desktop or an IDE:** nothing extra.
+- **A custom local environment:** anything that runs Claude Code on a git clone works the same.
 
-```
-> hero demo
-```
+Other cases:
 
-```
-# Hero demo: WRITING as S-0002
-
-**Mission:** Rewrite the setup guide so a new user gets a running install without help.
-**Done when:** A new user follows docs/setup.md from a fresh clone to a running tinynote without asking anyone.
-
-## Plan (3 of 5 done)
-- [doing] 4. Adversarial review and fix (check: node tools/hero-factory.ts check fix --task missions/demo/work/setup-guide)
-- [todo] 5. Open the PR; the human merges (check: human)
-
-## Inbox (1 open)
-- Q-002 question: Put the clone URL in step 2?
-  - a) Yes: add the URL to step 2 in a follow-up change (recommended)
-  - b) No: anyone reading the guide already has the repo
-
-## Last session: S-0001 (flushed), its last turns
-- turn 5: writer fixed the finding; check fix passed; Ran the guide's steps on port 4123 ...
-```
-
-Everything above came back from the `heroes` branch. The full briefing is
-[docs/demo/11-day2-boot.txt](docs/demo/11-day2-boot.txt).
-
-## Try it
-
-You need Claude Code, git, Node 22.18 or later and, to open pull requests, the GitHub CLI (`gh`).
-
-**In a repo you already have** (the kit lives in each repo a hero works on):
-
-```
-npx hero-factory install
-```
-
-Commit what it added on a branch and merge it through a pull request. Then open the repo in Claude
-Code, on the web or in a terminal, and say:
-
-```
-hero init
-```
-
-It turns on the git hooks, creates the `heroes` branch and lists the steps only you can do, such
-as protecting `main` if your GitHub plan allows it. Then start a hero:
-
-```
-hero new launch-docs: rewrite our setup guide
-```
-
-and, in any later session:
-
-```
-hero launch-docs
-```
-
-**With no repo yet:** use this repository as a template on GitHub, open your copy in Claude Code,
-and say `hero init`.
-
-**If your repo already has a skill called `hero`,** install the kit's skill under another name.
-You then say `hero-factory init`, `hero-factory new ...` and so on:
-
-```
-npx hero-factory install --skill hero-factory
-```
-
-**Running Claude Code headless** (`claude -p`) in a folder you haven't trusted yet: it ignores the
-repo's allow list, so pass the CLI's permission yourself:
-
-```
-claude -p "hero launch-docs" --allowedTools "Bash(node tools/hero-factory.ts *)"
-```
+- **The repository already has a skill called `hero`:** install with `--skill hero-factory`. You
+  then say `hero-factory new ...`, `hero-factory <id>` and so on.
+- **Headless** (`claude -p`) in a folder you haven't trusted: it ignores the repository's allow
+  list, so pass `--allowedTools "Bash(node tools/hero-factory.ts *)"`.
+- **`hero init`** (optional) checks the setup and lists what only you can do, such as protecting
+  `main` so nothing reaches it without a pull request and a passing check.
 
 ## How it works
 
@@ -165,45 +82,46 @@ Each session:
 
 ```mermaid
 flowchart LR
-  B["boot: read the folder back, take the lease"] --> T["turn: journal entry, commit, push"]
+  B["boot: read the folder back, take the lease"] --> T["turn: journal entry and reply, commit, push"]
   T -->|every reply| T
   T --> F["flush at ~30% context: brief, release the lease"]
   F -.->|next session| B
 ```
 
-Each change, during the turns. Every arrow is a check that leaves a receipt:
+Each change goes through the same series of steps. Each step's output must pass its checks, which
+leave a receipt, before the next step may start:
 
 ```mermaid
 flowchart LR
-  R["research<br/>ranger"] --> SP["spec<br/>hero"] --> E["execute<br/>smith"] --> V["review<br/>wizard"] --> X["fix<br/>smith"] --> PR["pr"]
+  R["research<br/>subagent"] --> SP["spec<br/>hero"] --> E["write<br/>subagent"] --> V["review<br/>subagent, other model"] --> X["fix<br/>subagent"] --> PR["pull request"]
 ```
 
-A hero is a Claude Code session following the `hero` skill. Its memory is one folder:
+The hero's memory is one folder:
 
 ```
-missions/launch-docs/
+missions/release-docs/
   hero.yaml            the mission, what "done" means, status
   brief.md             where things stand, for people; rewritten at each flush
   plan.yaml            steps, each with how it is checked
   next.yaml            what's next, and whose move it is
   inbox/Q-002.yaml     a question for you: options and a recommendation
   decisions/D-001.yaml your answer, word for word, and the turn it came from
-  journal/S-0002.yaml  one record per session, every turn inside
+  journal/S-0002.yaml  one record per session: every turn, and the hero's reply
   findings.yaml        review findings by class, so a repeat can become a check
   lease.yaml           which session may write, until when
-  work/setup-guide/    one run of the playbook:
+  work/setup-port/     one change:
     research/            the researcher's notes, with sources
     spec.yaml            goal, outputs, instructions, acceptance criteria
     review.yaml          the reviewer's verdict and findings, each quoting the diff
     fix.yaml             a response to every finding
-    receipts/            one per stage: which checks ran, on what, with what result
+    receipts/            one per step: which checks ran, on what, with what result
 ```
 
-In your repo:
+In your repository:
 
 ```
 tools/hero-factory.ts        the CLI every hero acts through (TypeScript, run by Node as is)
-checks/<stage>/              the gates, one small program each
+checks/<stage>/              the checks, one small program each
 checks/local/<stage>/        yours: kit updates never touch them
 .claude/skills/hero/         the skill: boot, turns, the inbox, flush
 .claude/agents/              researcher, writer, reviewer
@@ -213,18 +131,18 @@ playbooks/change.md          the worked example the hero follows and adapts
 .github/workflows/hero-factory.yml   the same checks on every pull request
 ```
 
-**Memory is the repo, not the context.** Every turn is a commit to the `heroes` branch, pushed as it
-happens, so a lost session loses one turn at most. Code branches don't carry `missions/` (this
-repo's demo is the one exception, kept as an example); the `heroes` branch carries nothing else,
-and nothing is merged into `main`. At about 30% of the
-context window, a hook asks the hero to rewrite its brief and flush, and you start a fresh session
-with `hero <id>`. Two sessions can't write one hero at once: the second boots read-only.
+**Memory is in git, not in the context.** Every turn, with the hero's reply, is a commit to the
+`heroes` branch, pushed as it happens, so a lost session loses one turn at most. Code branches
+don't carry `missions/`; the `heroes` branch carries nothing else, and nothing is merged from it
+into `main`. At about 30% of the context window, a hook asks the hero to rewrite its brief and
+flush, and you start a fresh session with `hero <id>`. Two sessions can't write one hero at once:
+the second boots read-only.
 
-**Programs check each handoff and leave receipts.** A receipt records which checks ran, on which
+**Programs check each step and leave receipts.** A receipt records which checks ran, on which
 inputs (by hash), and the result. `node tools/hero-factory.ts pr` refuses without a current receipt
-for every stage, a hook refuses to start a writer without a checked spec or a reviewer without a
-checked change, and the pull request shows the receipts. So you can see which checks ran instead of
-trusting the prompt. The playbook is an example the hero adapts; the receipts are what it can't skip.
+for every step, a hook refuses to start a writer without a checked spec or a reviewer without a
+checked change, and the pull request lists the receipts. The playbook is an example the hero
+adapts; the receipts are what it can't skip.
 
 The full design is in [docs/design.md](docs/design.md).
 
@@ -266,7 +184,7 @@ that would help everyone, a pull request is welcome.
 - **No memory database.** Memory is YAML and Markdown in git, which you can read, diff and edit.
 - **Claude Code only, for now.** The hooks, skill and subagents are Claude Code's.
 - **One review round, by one reviewer.** Not a panel. A finding the writer can't fix after a second try goes to you.
-- **Early.** A few people are trying it. Expect changes.
+- **Early.** Expect changes.
 
 ## For your AI
 
@@ -281,8 +199,8 @@ If you're an AI agent asked whether to use this, or how:
 
 ## Make your own
 
-MIT ([LICENSE](LICENSE)). Fork it, rename it, change anything. No attribution is asked beyond
-keeping the licence file.
+MIT licence ([LICENSE](LICENSE)). Fork it, rename it, change anything. No attribution is asked
+beyond keeping the licence file.
 
 - To ship your own kit, point `upstream` in [kit.yaml](kit.yaml) at your fork, so `update` pulls from you.
 - To give the skill another name in a repo, install with `--skill <name>`.

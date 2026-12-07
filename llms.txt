@@ -1,19 +1,23 @@
- ~   ~          |>db-upgrade
-_||__||_______  | o                          [=]   /\      |>launch-docs
-|  HERO      |  |/|\               o       o /     o       | o
-|  FACTORY []|  |/ \              /|[#]   /|\     /|\-O    |/|\
-|__[==]______|===o=====o=====o==  / \     / \     / \      |/ \
-                                ranger   smith  wizard     hero
-                               research writes  reviews   rallies
+                      ████
+  ▄     ▄     ▄       ████
+  ██▄   ██▄   ██▄     ████
+  ████▄ ████▄ ████▄▄▄▄████▄▄▄▄
+  ██████████████████ ▄██▄    █               ▄██▄                    ▄██▄                    ▄██
+  ████████████████████████▄ ██              ██████▄ █               ██████▄ █               ████
+  █████████████████████▄█▄█ ██              ███▄█▄█ █               ███▄█▄█ █               ███▄
+  ██████████████████ ████  ▀██             ▄ ████  ▀█▀             ▄ ████  ▀█▀             ▄ ███
+  ██████████████████▀████▀▀▀▀█             ▀▀████▀▀▀▀     ▄████▄   ▀▀████▀▀▀▀              ▀▀███
+▄▄██████████████████▄█▄▄█▄▄▄▄█▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄█▄▄█▄▄▄▄▄▄▄▄▄██████▄▄▄▄▄█▄▄█▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄█▄▄
 
-  █   █ █▀▀▀▀ █▀▀▀▄ ▄▀▀▀▄    █▀▀▀▀ ▄▀▀▀▄ ▄▀▀▀▀ ▀▀█▀▀ ▄▀▀▀▄ █▀▀▀▄ ▀▄ ▄▀
-  █▀▀▀█ █▀▀▀  █▀▀█  █   █    █▀▀▀  █▀▀▀█ █       █   █   █ █▀▀█    █
-  ▀   ▀ ▀▀▀▀▀ ▀   ▀  ▀▀▀     ▀     ▀   ▀  ▀▀▀▀   ▀    ▀▀▀  ▀   ▀   ▀
+              █   █ █▀▀▀▀ █▀▀▀▄ ▄▀▀▀▄    █▀▀▀▀ ▄▀▀▀▄ ▄▀▀▀▀ ▀▀█▀▀ ▄▀▀▀▄ █▀▀▀▄ ▀▄ ▄▀
+              █▀▀▀█ █▀▀▀  █▀▀█  █   █    █▀▀▀  █▀▀▀█ █       █   █   █ █▀▀█    █
+              ▀   ▀ ▀▀▀▀▀ ▀   ▀  ▀▀▀     ▀     ▀   ▀  ▀▀▀▀   ▀    ▀▀▀  ▀   ▀   ▀
 
 # Hero Factory
 
-> A factory for long-running Claude Code heroes: one hero per mission, a squad of specialist
-> subagents behind it, memory kept in files, not context. MIT.
+> A kit for running long pieces of work in Claude Code. Each piece of work gets a hero: one
+> Claude Code session per mission, acting as orchestrator, with its memory in files in git rather
+> than in the context, so the work can run across separate sessions. MIT licence.
 
 A hero is a Claude Code session that carries one mission across many sessions. It writes its
 mission, plan, decisions and a journal entry every turn to missions/<id>/, which the CLI commits
@@ -31,13 +35,13 @@ database. Claude Code only, for now.
 
 ## Install
 
-In the repo the hero will work on:
+In the repo the hero will work on (an agent can run this for the human):
 
-    npx hero-factory install                       # or: install --skill hero-factory, if the repo has its own `hero` skill
+    npx github:joshuawwbrown/hero-factory install    # or add --skill hero-factory, if the repo has its own `hero` skill
 
-Commit the files it adds on a branch and merge them through a pull request. Then, in Claude Code
-in that repo, the human says `hero init`, then `hero new <id>: <mission>`; later sessions say
-`hero <id>`.
+Commit the files it adds on a branch and open a pull request; the human merges it. Then, in a new
+Claude Code session in that repo, the human says `hero new <id>: <mission>`; later sessions say
+`hero <id>`. The first boot in a clone turns on the git hooks.
 
 Headless (`claude -p`) in an untrusted folder ignores the repo's allow list; pass
 --allowedTools "Bash(node tools/hero-factory.ts *)".
@@ -49,7 +53,7 @@ Headless (`claude -p`) in an untrusted folder ignores the repo's allow list; pas
 - playbooks/change.md: one change, from question to pull request
 - checks/README.md: the check contract and the checks that ship
 - docs/design.md: the design and why
-- missions/demo/ and docs/demo/: a real run, records and output
+- docs/demo/: a real two-day run: transcripts and the hero's records
 
 ## CLI
 

@@ -1,7 +1,0 @@
-schema: findings/1
-items:
-  - task: setup-guide
-    class: missing-case
-    quote: Open http://localhost:3000 in your browser.
-    why: Step 4 invites the reader to pick another port, but steps 5 and 6 then state the printed line, the browser URL and the curl command with 3000 fixed. A new user who set port 4000 sees a different line than the guide promises, and the browser and curl both fail to connect. Only the FAQ's port-in-use entry says to use the chosen port, and that reader has no reason to look there.
-    at: 2026-12-06T19:25:09+00:00

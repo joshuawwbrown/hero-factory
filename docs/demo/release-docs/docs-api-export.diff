@@ -1,0 +1,25 @@
+diff --git a/docs/api.md b/docs/api.md
+index 61e9541..d0f3749 100644
+--- a/docs/api.md
++++ b/docs/api.md
+@@ -7,3 +7,20 @@ Returns every note as JSON.
+ ## POST /notes
+ 
+ Body: `{"text": "..."}`. Returns the new note.
++
++## GET /export
++
++Returns every note as a Markdown download (`content-type: text/markdown`, served as an attachment named `notes.md`).
++
++One line per note: `- <text> (<at>)`, where `at` is the ISO 8601 time the note was created. The file ends with a newline.
++
++```
++- buy milk (2026-01-01T09:00:00.000Z)
++- call Sam (2026-01-01T09:05:00.000Z)
++```
++
++Limits:
++
++- Note ids are not included.
++- A note whose text contains a line break spans several lines, so the one-line-per-note format does not hold for it.
++- With no notes the body is a single empty line.

@@ -1,3 +1,0 @@
-check fix --task missions/demo/work/setup-guide: 3 check(s), 2 path(s)
-PASS (0 warning(s))
-Receipt: missions/demo/work/setup-guide/receipts/fix.yaml

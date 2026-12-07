@@ -1,1 +1,0 @@
-Flushed S-0001 and released the lease. Recorded on heroes and pushed. Start fresh with: hero demo

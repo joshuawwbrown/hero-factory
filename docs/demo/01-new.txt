@@ -1,2 +1,0 @@
-Created missions/demo/ and filed Q-001 (done when). Next: hero-factory boot demo --request "<what the human said>"
-Recorded on heroes and pushed.
