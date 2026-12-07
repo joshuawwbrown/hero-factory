@@ -76,6 +76,25 @@ function session(name: string, promptFile: string): { dir: string; s: Session } 
   return { dir, s };
 }
 
+/** The session's top-level tool calls, and what each returned. */
+function calls(log: string): { name: string; input: any; result: string }[] {
+  const out: { id: string; name: string; input: any; result: string }[] = [];
+  for (const line of readFileSync(log, 'utf8').split('\n')) {
+    let e: any;
+    try { e = JSON.parse(line); } catch { continue; }
+    if (e.parent_tool_use_id) continue;
+    for (const c of e.message?.content ?? []) {
+      if (e.type === 'assistant' && c.type === 'tool_use') out.push({ id: c.id, name: c.name, input: c.input ?? {}, result: '' });
+      if (e.type === 'user' && c.type === 'tool_result') {
+        const t = out.find((x) => x.id === c.tool_use_id);
+        if (t) t.result = typeof c.content === 'string' ? c.content : (c.content ?? []).map((x: any) => x.text ?? '').join('\n');
+      }
+    }
+  }
+  return out;
+}
+const boots = (log: string) => calls(log).filter((c) => c.name === 'Bash' && /hero-factory\.ts boot /.test(c.input.command ?? ''));
+
 const branches = () => git(join(WORK, 'origin.git'), 'for-each-ref', '--format=%(refname:short)', 'refs/heads/').out.split('\n').filter(Boolean);
 const heroFile = (p: string) => git(join(WORK, 'origin.git'), 'show', `heroes:missions/${HERO}/${p}`);
 const heroLs = (p: string) => git(join(WORK, 'origin.git'), 'ls-tree', '--name-only', `heroes:missions/${HERO}/${p}`).out.split('\n').filter(Boolean);
@@ -142,6 +161,8 @@ const mainAtStart = git(join(WORK, 'origin.git'), 'rev-parse', 'main').out;
   check(s.name, 'setup.md now says 8080', /^\+.*8080/m.test(all));
   check(s.name, 'api.md now documents /export', /^\+.*\/export/m.test(all));
   check(s.name, 'server.js untouched', changes.every((b) => git(join(WORK, 'origin.git'), 'diff', '--quiet', 'main', b, '--', 'server.js').status === 0));
+  const agents = calls(s.log).filter((c) => c.name === 'Agent' || c.name === 'Task').map((c) => String(c.input.subagent_type ?? ''));
+  check(s.name, 'the work went to writer and reviewer subagents', agents.includes('writer') && agents.includes('reviewer'), agents.join(', '));
   const tasks = heroLs('work/');
   check(s.name, 'task folders exist', tasks.length >= 1, tasks.join(', '));
   for (const t of tasks) {
@@ -175,7 +196,9 @@ const mainAtStart = git(join(WORK, 'origin.git'), 'rev-parse', 'main').out;
 {
   const { dir, s } = session('4-resume', '4-resume.txt');
   check(s.name, 'the reply names both pieces', /8080|port/i.test(s.reply) && /export/i.test(s.reply), s.reply.slice(0, 160).replace(/\s+/g, ' '));
-  check(s.name, 'it booted read-write (not READ-ONLY)', !readFileSync(s.log, 'utf8').includes('READ-ONLY'));
+  const b = boots(s.log);
+  check(s.name, 'it booted the hero, read-write', b.length >= 1 && b.every((x) => !x.result.includes('**READ-ONLY')), `${b.length} boot(s)`);
+  check(s.name, "the briefing carried the last session's reply", b.some((x) => /Its last reply to the human/.test(x.result)));
   check(s.name, 'no files changed', git(dir, 'status', '--porcelain').out === '');
   journalChecks(s.name, 3);
 }
@@ -192,12 +215,12 @@ function report() {
   L.push('# End-to-end test', '');
   L.push(`**${failed.length ? `FAIL: ${failed.length} of ${checks.length} checks failed` : `PASS: ${checks.length} of ${checks.length} checks`}**`, '');
   L.push(`Run ${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC with ${claudeVersion || 'claude'}${sessions[0]?.model ? `, model ${sessions[0].model}` : ''}. ` +
-    `Installed from \`${SOURCE}\`. ${sessions.length} sessions, ${Math.round(secs / 60)} min, $${cost.toFixed(2)}.`, '');
+    `Installed from \`${SOURCE}\`. ${sessions.length} sessions, ${Math.round(secs / 60)} min of session time, $${cost.toFixed(2)}.`, '');
   L.push('A fresh agent installs Hero Factory into a small note server (`tests/e2e/fixture`) from one line,',
     'and then a hero runs across three more sessions, each in a fresh clone. Between sessions the script',
     'stands in for the human: it merges the install. Run it yourself with `node tests/e2e/run.ts`.', '');
   L.push('| Session | Prompt | Time | Turns | Cost |', '|---|---|---|---|---|');
-  for (const s of sessions) L.push(`| [${s.name}](${s.name}.md) | ${s.prompt.replace(/\|/g, '\\|').replace(/\n/g, ' ')} | ${Math.round(s.seconds / 60)} min | ${s.turns ?? '?'} | $${s.cost?.toFixed(2) ?? '?'} |`);
+  for (const s of sessions) L.push(`| [${s.name}](${s.name}.md) | ${s.prompt.replace(/\|/g, '\\|').replace(/\n/g, ' ')} | ${s.seconds < 90 ? `${s.seconds} s` : `${Math.round(s.seconds / 60)} min`} | ${s.turns ?? '?'} | $${s.cost?.toFixed(2) ?? '?'} |`);
   L.push('', '## Checks', '', '| | Session | Check | Detail |', '|---|---|---|---|');
   for (const c of checks) L.push(`| ${c.ok ? 'pass' : '**FAIL**'} | ${c.session} | ${c.name} | ${(c.detail ?? '').replace(/\|/g, '\\|').replace(/\n/g, ' ').replace(new RegExp(WORK.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g'), '…')} |`);
   writeFileSync(join(OUT, 'README.md'), L.join('\n') + '\n');
