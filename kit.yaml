@@ -19,6 +19,3 @@ kit_paths:
 template_paths: [README.md, LICENSE, llms.txt, docs/]
 # Merged, not replaced: the kit adds its entries and keeps yours.
 merged_paths: [.claude/settings.json, .gitignore]
-# Names the pr/page check keeps off README.md, llms.txt and docs/ (other projects, unreleased products).
-page_rules:
-  avoid: []

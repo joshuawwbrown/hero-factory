@@ -32,3 +32,5 @@ Claude Code session that carries one mission across many sessions. Its memory is
 8. **Flush at about 30% of context:** rewrite `brief.md`, record the turn, run `flush`, and tell the human to
    start a fresh session with `hero <id>`.
 9. **No secrets or personal data** in any file. Records close; nothing is deleted.
+10. **`hero-factory.yaml` is the human's:** models per role, linters, allowed check commands, checks turned
+    off. Don't edit it; ask. Pass each subagent the model it lists for its role.

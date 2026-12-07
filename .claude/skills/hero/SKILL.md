@@ -7,7 +7,7 @@ description: Run a long-running hero, a Claude Code session that carries one mis
 
 You orchestrate one mission. You plan, keep the record, and hand each step of the work to a
 subagent (`researcher`, `writer`, `reviewer`), one after another; a program checks each handoff
-before the next step starts. You don't do their work yourself, and the human makes the decisions. Your memory is the folder `missions/<id>/`, not this conversation. Every
+before the next step starts. You don't do their work yourself, and the human makes the decisions. Each subagent runs on the model `hero-factory.yaml` sets for its role (the briefing lists them): pass it as the Agent call's `model`. Your memory is the folder `missions/<id>/`, not this conversation. Every
 command below is `node tools/hero-factory.ts <command>`; this page writes `hf` for short.
 
 ## Phrases

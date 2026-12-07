@@ -1,5 +1,6 @@
 // Claude Code hook handlers, run as `hero-factory hook <event>` from .claude/settings.json.
 // Each reads the hook's JSON on stdin and answers in the form that event expects.
+import { readSettings } from './settings.ts';
 import { closeSync, existsSync, openSync, readSync, statSync } from 'node:fs';
 import { cmdFlush, lastTurnAt, ourSession, readLocal, recordReply, writeLocal } from './hero.ts';
 import { findTaskInText, receiptStatus } from './receipts.ts';
@@ -118,11 +119,28 @@ export function contextTokens(transcript?: string): { tokens: number; start: num
   return { tokens, start: start ?? 0, rough: false };
 }
 
-/** PreToolUse on Agent: a writer needs a current spec receipt; a reviewer a current execute receipt. */
+/** Model families compared loosely: "fable" matches claude-fable-5-2, "opus" matches claude-opus-5-5. */
+const sameModel = (a: string, b: string) => {
+  const fam = (s: string) => ['fable', 'opus', 'sonnet', 'haiku'].find((f) => s.toLowerCase().includes(f)) ?? s.toLowerCase().trim();
+  return fam(a) === fam(b);
+};
+
+/**
+ * PreToolUse on Agent: each role runs on its model from hero-factory.yaml; a writer needs a current
+ * spec receipt; a reviewer a current execute receipt.
+ */
 export function hookPreAgent(root: string, input: Record<string, any>): HookOut {
   const ti = input.tool_input ?? {};
   const type = String(ti.subagent_type ?? '');
-  if (type !== 'writer' && type !== 'reviewer') return allow;
+  if (type !== 'writer' && type !== 'reviewer' && type !== 'researcher') return allow;
+  const models = readSettings(root).models;
+  const want = type === 'writer' ? [models.writer, models.fixer] : [models[type]];
+  const given = typeof ti.model === 'string' ? ti.model : '';
+  if (!given || !want.some((m) => sameModel(given, m))) {
+    const say = type === 'writer' && models.writer !== models.fixer ? `"${models.writer}" (or "${models.fixer}" in the fix stage)` : `"${want[0]}"`;
+    return deny(`${given ? `A ${type} runs on ${say} here, not "${given}"` : `Pass the ${type}'s model on the call: model: ${say}`} (hero-factory.yaml models; the human can change it there).`);
+  }
+  if (type === 'researcher') return allow;
   const prompt = String(ti.prompt ?? '');
   const wd = findTaskInText(root, prompt);
   if (!wd) return deny(`A ${type} works on one task: name its folder in the prompt (missions/<id>/work/<task>/spec.yaml), so the receipt can be checked.`);

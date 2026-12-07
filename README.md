@@ -128,6 +128,7 @@ checks/local/<stage>/        yours: kit updates never touch them
 .claude/agents/              researcher, writer, reviewer
 playbooks/change.md          the worked example the hero follows and adapts
 .claude/settings.json        hooks, the CLI's allow rule, the deny list
+hero-factory.yaml            yours: models per role, linters, checks to turn off
 .githooks/                   pre-commit runs the checks; pre-push refuses main
 .github/workflows/hero-factory.yml   the same checks on every pull request
 ```
@@ -135,15 +136,41 @@ playbooks/change.md          the worked example the hero follows and adapts
 **Memory is in git, not in the context.** Every turn, with the hero's reply, is a commit to the
 `heroes` branch, pushed as it happens, so a lost session loses one turn at most. Code branches
 don't carry `missions/`; the `heroes` branch carries nothing else, and nothing is merged from it
-into `main`. Once a session's context has grown by about 30% of the window, a hook asks the hero to rewrite its brief and
-flush, and you start a fresh session with `hero <id>`. Two sessions can't write one hero at once:
-the second boots read-only.
+into `main`. Once a session's context has grown by about 30% of the window, a hook asks the hero
+to rewrite its brief and flush, and you start a fresh session with `hero <id>`. Two sessions can't
+write one hero at once: the second boots read-only, and a session that lost the lease can't push
+over the one that took it. Hero records are scrubbed of anything that looks like a key, a token or
+personal contact data before each push, because on a public repo the `heroes` branch is public too.
+Each turn pushes to that branch, so if your CI runs on every push, filter it to your code branches.
 
 **Programs check each step and leave receipts.** A receipt records which checks ran, on which
 inputs (by hash), and the result. `node tools/hero-factory.ts pr` refuses without a current receipt
 for every step, a hook refuses to start a writer without a checked spec or a reviewer without a
 checked change, and the pull request lists the receipts. The playbook is an example the hero
-adapts; the receipts are what it can't skip.
+adapts. The gates cover the `researcher`, `writer` and `reviewer` subagents and `hf pr`; a hero
+that edits files itself, or opens a pull request some other way, gets past them. Branch protection
+on `main`, with the "hero-factory check" status required, is what holds in the end.
+
+**Each role has a model, and linters run at every step.** `hero-factory.yaml` is yours; install
+writes it once and `update` never touches it:
+
+```yaml
+models:
+  hero: opus          # the session you talk to
+  researcher: sonnet
+  writer: sonnet      # makes the change
+  fixer: sonnet       # the writer again, answering the review
+  reviewer: fable     # fresh eyes, on a different model from the hero
+lint:                 # install fills in what it finds (npm run lint, ruff, go vet, clippy)
+  - npm run lint
+checks_off: []        # style checks you don't want, e.g. pr/page, pr/todo-owner
+```
+
+The hook refuses a subagent call on another model than its role's. The writer runs the linters
+before it hands back, and the execute, fix and pr checks run them again. A spec's own check
+commands run only if they match a pattern under `commands` (greps, git reads and the usual test
+runners by default), and never through a shell. Style checks can be turned off; the safety checks
+(secrets, kit paths, merge markers, receipts) can't.
 
 The full design is in [docs/design.md](docs/design.md).
 
@@ -185,6 +212,7 @@ that would help everyone, a pull request is welcome.
 - **No memory database.** Memory is YAML and Markdown in git, which you can read, diff and edit.
 - **Claude Code only, for now.** The hooks, skill and subagents are Claude Code's.
 - **One review round, by one reviewer.** Not a panel. A finding the writer can't fix after a second try goes to you.
+- **No light path yet.** A one-line fix goes through the same spec, writer and review as a big one (a few minutes and about a dollar). Research is skipped when there's nothing to find out.
 - **Early.** Expect changes.
 
 ## For your AI
@@ -206,7 +234,7 @@ beyond keeping the licence file.
 - To ship your own kit, point `upstream` in [kit.yaml](kit.yaml) at your fork, so `update` pulls from you.
 - To give the skill another name in a repo, install with `--skill <name>`.
 - To redraw the banner, edit [scripts/art.ts](scripts/art.ts) and run `node scripts/art.ts`.
-- `npm test` runs the unit tests. `npm run e2e` runs the end-to-end test: a fresh agent installs
+- `npm test` runs the unit tests (it installs what they need first). `npm run e2e` runs the end-to-end test: a fresh agent installs
   the kit into a small repo from one line, then runs a hero across three more sessions, and the
   script checks what each one left behind. It uses the `claude` CLI and costs real model time.
   The latest run is in [docs/e2e/](docs/e2e/README.md).

@@ -26,7 +26,7 @@ The hero's records stay in `missions/`, which git ignores here. The CLI mirrors 
 
 Spawn the `researcher` with one question and the note's path:
 
-> Agent(subagent_type: "researcher", prompt: "Which install methods does our package support today, and
+> Agent(subagent_type: "researcher", model: "sonnet", prompt: "Which install methods does our package support today, and
 > which work on a clean machine without extra tools? Write the note to $T/research/install-options.md.")
 
 Then `hf check research --task $T`. It needs a `## Sources` section with a link or path, and at
@@ -53,19 +53,25 @@ hf check spec --task $T
 
 Spawn the `writer` with the spec's path. Name the path in the prompt: the hook looks for it there.
 
-> Agent(subagent_type: "writer", prompt: "Make the change in missions/launch-docs/work/setup-guide/spec.yaml.")
+> Agent(subagent_type: "writer", model: "sonnet", prompt: "Make the change in missions/launch-docs/work/setup-guide/spec.yaml.")
+
+Pass the writer's model from `hero-factory.yaml` as the call's `model` (`sonnet` unless the human
+changed it; the fixer's in the fix stage).
 
 Then `hf check execute --task $T`. The writer may have changed only the spec's outputs, every
-`checks/` rule for the change must pass, and so must the spec's own commands. If it fails, send
+`checks/` rule for the change must pass, and so must the repo's linters (`lint` in
+`hero-factory.yaml`) and the spec's own commands. A spec command is one plain command that matches
+a pattern under `commands` in `hero-factory.yaml` (greps, git reads, the test runner); `! cmd`
+means it must fail. If it fails, send
 the writer the findings and run the check again. Cheap checks run here, before the review, so the
 expensive model doesn't spend its time on what a script can catch.
 
 ## 4. Adversarial review: one round
 
-Spawn the `reviewer` with fresh context: the spec and the diff, nothing else. Pass the strongest
-model your plan offers that is not your own, as the call's `model`. If you run on Opus, that's
-`fable`. If you run on Fable, `opus`. If nothing stronger is available, use `opus`; the PR body
-will flag it as a same-model review from the fields recorded below.
+Spawn the `reviewer` with fresh context: the spec and the diff, nothing else. Pass the reviewer's
+model from `hero-factory.yaml` (the briefing lists it; `fable` unless the human changed it) as the
+call's `model`. The gate refuses a call on another model. If it's the same model as yours, the PR
+body flags a same-model review from the fields recorded below.
 
 > Agent(subagent_type: "reviewer", model: "fable", prompt: "Review the change for
 > missions/launch-docs/work/setup-guide/spec.yaml. The diff: git diff $(git merge-base HEAD origin/main).")

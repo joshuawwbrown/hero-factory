@@ -172,3 +172,49 @@ test('research: a note needs a Sources section with a link', () => {
   assert.doesNotMatch(r.out, /research\/c\.md/, 'a bare path counts as a source');
   assert.match(r.out, /research\/d\.md \[no-sources\]/);
 });
+
+test('execute: a spec command runs only if hero-factory.yaml allows it, and never through a shell', () => {
+  const c = repo();
+  heroWithTask(c, { ...SPEC, checks: ['! grep -q goodbye docs/hello.md', 'grep -q hello docs/hello.md; touch pwned', 'node -e "1"', 'git diff --output=x HEAD'] });
+  file(c, 'docs/hello.md', 'hello\n');
+  const r = hf(c, ['check', 'execute', '--task', TASK]);
+  assert.equal(r.status, 1);
+  assert.doesNotMatch(r.out, /goodbye/, 'the negated grep passed');
+  assert.match(r.out, /\[spec-command-shell\] "grep -q hello docs\/hello\.md; touch pwned"/);
+  assert.match(r.out, /\[spec-command-not-allowed\] "node -e "1""/);
+  assert.match(r.out, /\[spec-command-writes\]/);
+  assert.equal(git(c, 'status', '--porcelain', '--', 'pwned'), '', 'nothing ran through a shell');
+  // the human allows node -e in the settings file
+  file(c, 'hero-factory.yaml', 'schema: settings/1\ncommands:\n  - node -e *\n');
+  heroWithTaskSpec(c, { ...SPEC, checks: ['node -e "1"'] });
+  assert.equal(hf(c, ['check', 'execute', '--task', TASK, '--', 'docs/hello.md']).status, 0);
+});
+
+function heroWithTaskSpec(c: string, spec: object) {
+  const r = hf(c, ['put', `${TASK}/spec.yaml`, JSON.stringify(spec)]);
+  assert.equal(r.status, 0, r.err);
+}
+
+test('lint: the commands in hero-factory.yaml run at execute, fix and pr', () => {
+  const c = repo();
+  heroWithTask(c, SPEC);
+  file(c, 'docs/hello.md', 'hello\n');
+  file(c, 'hero-factory.yaml', 'schema: settings/1\nlint:\n  - grep -q hello docs/hello.md\n');
+  assert.equal(hf(c, ['check', 'execute', '--task', TASK, '--', 'docs/hello.md']).status, 0);
+  file(c, 'docs/hello.md', 'bye\n');
+  const r = hf(c, ['check', 'execute', '--task', TASK, '--', 'docs/hello.md']);
+  assert.match(r.out, /execute\/lint \[lint-failed\] "grep -q hello docs\/hello\.md" exited 1/);
+  assert.match(hf(c, ['check', 'pr', '--', 'docs/hello.md']).out, /pr\/lint \[lint-failed\]/);
+});
+
+test('checks_off turns off style checks only; safety checks keep running', () => {
+  const c = repo();
+  file(c, 'notes.tmp', 'scratch\n');
+  file(c, 'src/a.ts', 'const k = "ghp_' + 'a'.repeat(36) + '";\n'); // hero-factory: allow
+  const before = hf(c, ['check', 'pr', '--', 'notes.tmp', 'src/a.ts']).out;
+  assert.match(before, /pr\/scratch-files/);
+  file(c, 'hero-factory.yaml', 'schema: settings/1\nchecks_off: [pr/scratch-files, pr/secrets]\n');
+  const after = hf(c, ['check', 'pr', '--', 'notes.tmp', 'src/a.ts']).out;
+  assert.doesNotMatch(after, /pr\/scratch-files/);
+  assert.match(after, /pr\/secrets src\/a\.ts:1 \[github-token\]/, 'a safety check cannot be turned off');
+});

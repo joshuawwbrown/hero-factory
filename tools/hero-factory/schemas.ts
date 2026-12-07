@@ -164,7 +164,13 @@ export const SCHEMAS: Record<string, Record<string, Spec>> = {
     kit_paths: list(rstr(), { req: true }),
     template_paths: list(rstr()),
     merged_paths: list(rstr()),
-    page_rules: obj({ avoid: list(str()) }, { open: true }),
+  },
+  'settings/1': {
+    models: obj({ hero: str(), researcher: str(), writer: str(), fixer: str(), reviewer: str() }),
+    lint: list(rstr()),
+    commands: list(rstr()),
+    checks_off: list(rstr()),
+    page_avoid: list(rstr()),
   },
   'checks-output/1': { findings: list(finding, { req: true }) },
 };

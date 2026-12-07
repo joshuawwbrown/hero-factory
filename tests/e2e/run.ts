@@ -130,6 +130,8 @@ const mainAtStart = git(join(WORK, 'origin.git'), 'rev-parse', 'main').out;
     const files = git(join(WORK, 'origin.git'), 'ls-tree', '-r', '--name-only', b[0]).out.split('\n');
     for (const f of ['kit.yaml', 'tools/hero-factory.ts', '.claude/skills/hero/SKILL.md', '.claude/settings.json', 'playbooks/change.md', '.claude/agents/reviewer.md', '.githooks/pre-push', 'AGENTS.md'])
       check(s.name, `the branch carries ${f}`, files.includes(f));
+    const settings = git(join(WORK, 'origin.git'), 'show', `${b[0]}:hero-factory.yaml`).out;
+    check(s.name, 'hero-factory.yaml names the role models and found the lint script', /reviewer: fable/.test(settings) && /- npm run lint/.test(settings));
     // the human merges it
     const h = clone('human');
     git(h, 'merge', '-q', '--no-ff', '-m', 'Merge: install Hero Factory', `origin/${b[0]}`);
@@ -161,8 +163,14 @@ const mainAtStart = git(join(WORK, 'origin.git'), 'rev-parse', 'main').out;
   check(s.name, 'setup.md now says 8080', /^\+.*8080/m.test(all));
   check(s.name, 'api.md now documents /export', /^\+.*\/export/m.test(all));
   check(s.name, 'server.js untouched', changes.every((b) => git(join(WORK, 'origin.git'), 'diff', '--quiet', 'main', b, '--', 'server.js').status === 0));
-  const agents = calls(s.log).filter((c) => c.name === 'Agent' || c.name === 'Task').map((c) => String(c.input.subagent_type ?? ''));
+  const agentCalls = calls(s.log).filter((c) => c.name === 'Agent' || c.name === 'Task');
+  const agents = agentCalls.map((c) => String(c.input.subagent_type ?? ''));
   check(s.name, 'the work went to writer and reviewer subagents', agents.includes('writer') && agents.includes('reviewer'), agents.join(', '));
+  const ran = agentCalls.filter((c) => /successfully|^(?!.*(denied|refused))/i.test(c.result) && !/Pass the|runs on/.test(c.result));
+  const models = ran.map((c) => `${c.input.subagent_type}:${c.input.model ?? '-'}`);
+  check(s.name, 'writers ran on sonnet and reviewers on fable', ran.length > 0 && ran.every((c) => (c.input.subagent_type === 'reviewer' ? /fable/ : c.input.subagent_type === 'writer' || c.input.subagent_type === 'researcher' ? /sonnet/ : /./).test(String(c.input.model ?? ''))), models.join(', '));
+  const lintRan = calls(s.log).some((c) => c.name === 'Bash' && /check (execute|fix|pr)/.test(c.input.command ?? '') && /lint/.test(c.result));
+  check(s.name, 'the lint check ran in the execute checks', lintRan || heroLs('work/').some((t) => /execute\/lint/.test(heroFile(`work/${t}/receipts/execute.yaml`).out)));
   const tasks = heroLs('work/');
   check(s.name, 'task folders exist', tasks.length >= 1, tasks.join(', '));
   for (const t of tasks) {

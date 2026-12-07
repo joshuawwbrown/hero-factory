@@ -190,6 +190,8 @@ run), support for agents other than Claude Code.
 | lease | 30 minutes, renewed every turn | `tools/hero-factory/hero.ts` |
 | flush nudge | growth of 30% of a 200k-token context since the session's first model call | `HERO_FACTORY_FLUSH_TOKENS` or `HERO_FACTORY_CONTEXT_TOKENS` |
 | check timeout | 60 s | `HERO_FACTORY_CHECK_TIMEOUT_MS` |
+| models | hero opus, researcher sonnet, writer sonnet, fixer sonnet, reviewer fable | `hero-factory.yaml` `models` |
+| linters | what install finds; run at execute, fix and pr | `hero-factory.yaml` `lint` |
 | research note | at most 1,500 words, with sources | `checks/research/sources.ts` |
 | spec | at most 10 outputs, instructions under 300 words | `checks/spec/spec-shape.ts` |
 | review | a warning past 12 findings | `checks/review/review-shape.ts` |

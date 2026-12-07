@@ -1,4 +1,5 @@
 // The hero's own commands: new, boot, turn, ask, answer, decide, put, flush, list.
+import { readSettings } from './settings.ts';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync, cpSync } from 'node:fs';
 import { join, resolve, relative } from 'node:path';
 import { readRecord, tryRead, writeRecord, type Rec } from './records.ts';
@@ -244,6 +245,8 @@ function briefing(root: string, id: string, o: { mode: 'WRITING' | 'READ-ONLY'; 
   if (o.mode === 'READ-ONLY') out.push('', `**READ-ONLY: ${o.reason}**`);
   out.push('', `**Mission:** ${hero.mission}`, `**Done when:** ${hero.done_when ?? '(not agreed yet: see Q-001)'}`, `**Status:** ${hero.status}`);
   if (hero.repos?.length) out.push(`**Repos:** ${hero.repos.join(', ')}`);
+  const m = readSettings(root).models;
+  out.push(`**Models** (hero-factory.yaml): you, the hero, on ${m.hero}; pass model "${m.researcher}" to researcher, "${m.writer}" to writer, "${m.fixer}" to writer in the fix stage, "${m.reviewer}" to reviewer. If you aren't on ${m.hero}, tell the human.`);
   const brief = existsSync(join(dir, 'brief.md')) ? readFileSync(join(dir, 'brief.md'), 'utf8').trim() : '';
   if (brief) out.push('', '## Brief', '', brief.replace(/^# .*\n+/, ''));
   const steps = plan.steps as Rec[];
@@ -340,22 +343,23 @@ export function cmdTurn(root: string, id: string, t: { asked: string; did: strin
   return `${sid} turn ${n} recorded. ${res}`;
 }
 
+/** Refuses (throws) when the lease on this tip of the heroes branch names another session. */
+function leaseGuard(root: string, id: string, sid: string | undefined) {
+  return (tip: string) => {
+    if (!sid) return;
+    const r = g.git(root, ['show', `${tip}:missions/${id}/lease.yaml`]);
+    if (r.status !== 0) return; // a new hero: no lease on the branch yet
+    if (!new RegExp(`^session: ${sid}$`, 'm').test(r.stdout)) {
+      throw new UserError(`another session wrote ${id} on ${g.HEROES()} and holds its lease. This turn is saved in the working tree only. Stop writing; run node tools/hero-factory.ts boot ${id} to see the current state.`);
+    }
+  };
+}
+
 /** Commit and push the hero folder, refusing to overwrite another session's writes. */
 function commitTurn(root: string, id: string, message: string): string {
   const fp = g.fetchHeroes(root);
   const l = readLocal(root);
-  const tip = g.heroesTip(root);
-  const remote = g.commitTree(root, tip, id);
-  const synced = l.synced?.[id] ?? null;
-  if (remote && synced && remote !== synced) {
-    // the branch moved under us: is the lease still ours there?
-    const theirs = g.git(root, ['show', `${tip}:missions/${id}/lease.yaml`]).stdout;
-    const sid = l.session?.id;
-    if (sid && !theirs.includes(`session: ${sid}`)) {
-      throw new UserError(`another session wrote ${id} on ${g.HEROES()} and holds its lease. This turn is saved in the working tree only. Stop writing; run node tools/hero-factory.ts boot ${id} to see the current state.`);
-    }
-  }
-  const c = g.commitHero(root, id, message);
+  const c = g.commitHero(root, id, message, leaseGuard(root, id, l.session?.id));
   const l2 = readLocal(root);
   (l2.synced ??= {})[id] = c.tree;
   writeLocal(root, l2);
@@ -517,7 +521,14 @@ export function recordReply(root: string, id: string, sid: string, text: string)
   if (t.replied === reply) return false;
   t.replied = reply;
   writeRecord(p, s);
-  const c = g.commitHero(root, id, `hero ${id}: ${sid} turn ${t.n} reply`);
+  g.fetchHeroes(root);
+  let c: g.CommitResult;
+  try {
+    c = g.commitHero(root, id, `hero ${id}: ${sid} turn ${t.n} reply`, leaseGuard(root, id, sid));
+  } catch (e) {
+    if (e instanceof UserError) return false; // another session holds the lease: keep the reply local
+    throw e;
+  }
   const l = readLocal(root);
   (l.synced ??= {})[id] = c.tree;
   writeLocal(root, l);

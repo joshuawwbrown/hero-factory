@@ -12,6 +12,8 @@ plus the files it lists under `references`. In a fix round, you also get the rev
   If the goal can't be met within them, stop and say so. Don't widen the change.
 - Follow `instructions` and meet every `acceptance` criterion. Run the commands under `checks`
   yourself before you reply, and fix what fails.
+- Run the repo's linters before you reply: each command under `lint` in `hero-factory.yaml`.
+  Fix what they report in the files you changed. The execute check runs them again.
 - Don't edit anything under `missions/`, and don't run `hero-factory` commands. The hero does that.
 - Don't commit, push or open pull requests unless the spec says to commit.
 - Report deviations. Never silently do more or less than the order. If something in the spec is

@@ -1,5 +1,6 @@
 // The kit itself: init (first run in a repo), install (put the kit into another repo) and
 // update (bring a copy up to date with upstream, as a pull request).
+import { detectLint, SETTINGS_FILE, settingsTemplate } from './settings.ts';
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -151,6 +152,12 @@ export function cmdInstall(targetArg: string | undefined, o: { skill?: string } 
   mergeSettingsFile(root, join(src, '.claude', 'settings.json'));
   ensureLines(join(root, '.gitignore'), GITIGNORE, '# hero-factory');
   done.push(rulesFile, 'CLAUDE.md', '.claude/settings.json (merged)', '.gitignore');
+  // the repo's own settings: written once, never by update
+  if (!existsSync(join(root, SETTINGS_FILE))) {
+    const lint = detectLint(root);
+    writeFileSync(join(root, SETTINGS_FILE), settingsTemplate(lint));
+    done.push(`${SETTINGS_FILE} (yours: models per role, lint${lint.length ? `: ${lint.join(', ')}` : ': none found, add yours'}, checks to turn off)`);
+  }
   const lines = [`Installed hero-factory ${kit.version} into ${root}:`, ...done.map((d) => `  ${d}`)];
   lines.push(
     '',

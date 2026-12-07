@@ -1,5 +1,6 @@
 // The check runner. A check is any executable in checks/<stage>/ or checks/local/<stage>/; it prints
 // a YAML (or JSON) list of findings. Broken checks count as failures, never as passes.
+import { readSettings, STYLE_CHECKS } from './settings.ts';
 import { existsSync, readdirSync, statSync, mkdirSync } from 'node:fs';
 import { basename, extname, join, resolve, relative } from 'node:path';
 import { parseYaml, readRecord, tryRead, writeRecord, type Rec } from './records.ts';
@@ -33,6 +34,7 @@ const STAGE_DIRS: Record<Stage, string[]> = {
 };
 
 export function listChecks(root: string, stage: Stage): { id: string; path: string }[] {
+  const off = new Set(readSettings(root).checks_off.filter((x) => STYLE_CHECKS.includes(x)));
   const out: { id: string; path: string }[] = [];
   for (const d of STAGE_DIRS[stage]) {
     for (const [prefix, dir] of [
@@ -43,7 +45,8 @@ export function listChecks(root: string, stage: Stage): { id: string; path: stri
       for (const f of readdirSync(dir).sort()) {
         const p = join(dir, f);
         if (f.startsWith('.') || f.startsWith('_') || /\.(md|txt|ya?ml|json)$/i.test(f) || !statSync(p).isFile()) continue;
-        out.push({ id: `${prefix}${d}/${f.replace(/\.(ts|mjs|js|sh|py)$/, '')}`, path: p });
+        const id = `${prefix}${d}/${f.replace(/\.(ts|mjs|js|sh|py)$/, '')}`;
+        if (!off.has(id)) out.push({ id, path: p });
       }
     }
   }
