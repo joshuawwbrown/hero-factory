@@ -88,11 +88,20 @@ test('the page: unknown commands, missing alt text, broken links and claims fail
   assert.match(r.out, /README\.md:10 \[claim-word\] "revolutionary"/);
 });
 
+test('kit-paths: the install itself passes (kit.yaml arrives in the same change)', () => {
+  const c = repo();
+  file(c, 'kit.yaml', 'schema: kit/1\nupstream: https://github.com/example/hero-factory\nversion: 0.1.0\nkit_paths: [checks/, tools/]\n');
+  file(c, 'tools/hero-factory.ts', '// the CLI\n');
+  const r = hf(c, ['check', 'pr']);
+  assert.doesNotMatch(r.out, /kit-path-changed/);
+});
+
 test('kit-paths: a kit file changed in a user repo fails; checks/local does not', () => {
   const c = repo();
   file(c, 'kit.yaml', 'schema: kit/1\nupstream: https://github.com/example/hero-factory\nversion: 0.1.0\nkit_paths: [checks/, tools/]\n');
   git(c, 'add', 'kit.yaml');
   git(c, 'commit', '-q', '-m', 'kit');
+  git(c, 'push', '-q', 'origin', 'HEAD:main'); // the kit was installed earlier
   file(c, 'checks/pr/file-size.ts', '// weakened\n');
   file(c, 'checks/local/pr/mine.sh', 'exit 0\n');
   const r = hf(c, ['check', 'pr']);

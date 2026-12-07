@@ -158,7 +158,7 @@ test('install --skill: a repo with its own hero skill keeps it; the kit\'s skill
   assert.match(refused.err, /--skill hero-factory/);
   const r = hf(app, ['install', app, '--skill', 'hero-factory']);
   assert.equal(r.status, 0, r.err);
-  assert.match(r.out, /hero-factory init/);
+  assert.match(r.out, /hero-factory new <id>/);
   assert.equal(readFileSync(join(app, '.claude/skills/hero/SKILL.md'), 'utf8'), '---\nname: hero\ndescription: our own hero skill\n---\n');
   const sk = readFileSync(join(app, '.claude/skills/hero-factory/SKILL.md'), 'utf8');
   assert.match(sk, /^name: hero-factory$/m);

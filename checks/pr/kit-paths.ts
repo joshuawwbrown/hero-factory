@@ -1,7 +1,8 @@
 // pr (housekeeping): the kit's own files (kit.yaml's kit_paths) change only through
-// `hero-factory update`, so a hero cannot quietly edit its own gates. Branch protection on
+// `hero-factory install` or `update`, so a hero cannot quietly edit its own gates. An install or
+// update is recognised by kit.yaml itself: new since the base, or at a different version or commit. Branch protection on
 // main, with a human reviewing, is the real guard; this makes the attempt visible.
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ctx, emit, finding, git, readRecord, type Finding } from '../_lib/lib.ts';
 
@@ -15,7 +16,10 @@ if (existsSync(kitFile)) {
   const upstream = String(kit.upstream).replace(/\.git$/, '').split('/').slice(-2).join('/').toLowerCase();
   const branch = process.env.GITHUB_HEAD_REF || git(c.root, ['symbolic-ref', '-q', '--short', 'HEAD']).trim();
   const isKitRepo = slug === upstream;
-  const isUpdate = branch.startsWith('hero-factory/update');
+  const atBase = git(c.root, ['show', `${c.base}:kit.yaml`]);
+  const stamp = (t: string) => (t.match(/^(version|commit):.*$/gm) ?? []).join('\n');
+  const kitArrives = c.paths.includes('kit.yaml') && (!atBase || stamp(atBase) !== stamp(readFileSync(kitFile, 'utf8')));
+  const isUpdate = branch.startsWith('hero-factory/update') || kitArrives;
   const under = (p: string, k: string) => (k.endsWith('/') ? p.startsWith(k) : p === k);
   for (const p of c.paths) {
     if ((kit.merged_paths ?? []).some((k: string) => under(p, k))) {

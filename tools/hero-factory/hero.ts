@@ -162,6 +162,8 @@ export function cmdBoot(root: string, id: string, request: string, opts: { takeO
   const fp = g.fetchHeroes(root);
   if (fp && fp !== 'offline') unreachable.push(`git fetch ${g.HEROES()}: ${fp}`);
   const notes: string[] = [];
+  const hooks = g.ensureHooks(root);
+  if (hooks.message) notes.push(hooks.message);
   const l = readLocal(root);
   const tip = g.heroesTip(root);
   const remoteTree = g.commitTree(root, tip, id);

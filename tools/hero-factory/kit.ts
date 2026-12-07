@@ -153,7 +153,17 @@ export function cmdInstall(targetArg: string | undefined, o: { skill?: string } 
   ensureLines(join(root, '.gitignore'), GITIGNORE, '# hero-factory');
   done.push(rulesFile, 'CLAUDE.md', '.claude/settings.json (merged)', '.gitignore');
   const lines = [`Installed hero-factory ${kit.version} into ${root}:`, ...done.map((d) => `  ${d}`)];
-  lines.push('', 'Next:', '  1. Review and commit these files on a branch, and merge them through a PR.', `  2. Then, in Claude Code in this repo: ${skill} init`);
+  lines.push(
+    '',
+    'Next:',
+    '  1. Commit these files on a branch and open a pull request. The human merges it.',
+    `  2. After the merge, in a new Claude Code session on this repo, start a hero: ${skill} new <id>: <mission>`,
+    '     Its first boot turns on the git hooks and creates the heroes branch.',
+    '',
+    'Only the human can do (once):',
+    '  - Protect main: require a pull request and the "hero-factory check" status (GitHub: Settings, Rules).',
+    '  - On Claude Code on the web, open this repo on its own (one repository per session), so its hooks and permissions load.',
+  );
   return lines.join('\n');
 }
 
@@ -163,14 +173,9 @@ export function cmdInit(root: string): string {
   const out: string[] = [];
   const [maj, min] = process.versions.node.split('.').map(Number);
   if (maj < 22 || (maj === 22 && min < 18)) out.push(`! Node ${process.versions.node}: hero-factory needs 22.18 or later (TypeScript runs as is from 22.18).`);
-  const hooksPath = g.git(root, ['config', '--get', 'core.hooksPath']).stdout.trim();
-  if (!hooksPath || hooksPath === '.githooks') {
-    g.git(root, ['config', 'core.hooksPath', '.githooks']);
-    out.push('Git hooks on (core.hooksPath = .githooks): pre-commit runs check pr on staged files; pre-push refuses pushes to main.');
-  } else {
-    out.push(`! core.hooksPath is already ${hooksPath}; left alone. Call .githooks/pre-commit and .githooks/pre-push from your own hooks to get the kit's.`);
-  }
-  if (ensureLines(join(root, '.gitignore'), GITIGNORE, '# hero-factory')) out.push('Added the hero-factory lines to .gitignore (commit that).');
+  const hooks = g.ensureHooks(root, { evenWithoutDir: true });
+  if (hooks.on) out.push('Git hooks on (core.hooksPath = .githooks): pre-commit runs check pr on staged files; pre-push refuses pushes to main.');
+  else if (hooks.message) out.push(`! ${hooks.message}`);
   // the heroes branch: created on first use, but make it now so it is visible
   const fp = g.fetchHeroes(root);
   if (g.heroesTip(root)) {

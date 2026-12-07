@@ -226,3 +226,14 @@ export function originSlug(root: string): string | null {
   const m = r.stdout.trim().replace(/\.git$/, '').match(/[:/]([^/:]+)\/([^/]+)$/);
   return m ? `${m[1]}/${m[2]}` : null;
 }
+
+/** Turn on the kit's git hooks (core.hooksPath = .githooks) in this clone, unless something else
+ *  already set a hooks path. Boot and new call this, so a fresh clone is guarded without init. */
+export function ensureHooks(root: string, o: { evenWithoutDir?: boolean } = {}): { on: boolean; message: string | null } {
+  const current = git(root, ['config', '--get', 'core.hooksPath']).stdout.trim();
+  if (current === '.githooks') return { on: true, message: null };
+  if (current) return { on: false, message: `core.hooksPath is ${current}, not .githooks: the kit's pre-commit and pre-push hooks are not running here. Call .githooks/pre-commit and .githooks/pre-push from your own hooks.` };
+  if (!o.evenWithoutDir && !existsSync(join(root, '.githooks'))) return { on: false, message: null };
+  git(root, ['config', 'core.hooksPath', '.githooks']);
+  return { on: true, message: 'Turned on the git hooks for this clone (core.hooksPath = .githooks).' };
+}
