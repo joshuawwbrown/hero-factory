@@ -11,31 +11,31 @@ Bash: node tools/hero-factory.ts boot docs-port --request "hero docs-port: where
 ```
 
 ```
-Bash: git fetch -q origin 2>&1; for b in docs/setup-port docs/api-export; do echo "== $b"; git log --oneline -1 origin/$b 2>&1; git diff --stat origin/main...origin/$b 2>&1; done; gh pr list --state all 2>&
+Bash: git fetch origin 2>&1 | tail -3; git branch -r; for b in docs/setup-port docs/api-export; do echo "== $b"; git log --oneline -3 origin/$b 2>&1; git diff --stat origin/main...origin/$b 2>&1 || git diff
 ```
 
 ```
-Bash: git fetch -q origin; git log --oneline -1 origin/docs/setup-port; git diff --stat origin/main...origin/docs/setup-port; git log --oneline -1 origin/docs/api-export; git diff --stat origin/main...origi
+Bash: git fetch origin; git branch -r; git log --oneline -2 origin/docs/setup-port; git log --oneline -2 origin/docs/api-export; git diff --stat main...origin/docs/setup-port; git diff --stat main...origin/
 ```
 
 ```
-Bash: gh pr list --state all 2>&1 | head
+Bash: gh pr list --state all --limit 10 2>&1 | head; git log --oneline -1 origin/main
 ```
 
+I've loaded the mission record and checked both branches on the remote. Now I'm saving this turn before I reply.
+
 ```
-Bash: node tools/hero-factory.ts turn docs-port --asked "where are we?" --did "booted S-0003" --did "checked live: both branches on origin, one commit each, one doc file each" --next "human reviews branches
+Bash: node tools/hero-factory.ts turn docs-port --asked "where are we?" --did "booted S-0003 and read the briefing" --did "checked origin: docs/setup-port (5d56dc4, docs/setup.md only) and docs/api-export (
 ```
 
-Both doc fixes are finished and their branches are pushed. The next steps are yours.
+Both doc fixes are finished and pushed. The mission is waiting on two decisions from you.
 
-**Done (last session, S-0002):**
-- **`docs/setup-port`** (commit `a253e7d`): `docs/setup.md` now says port 8080 and adds one line saying the `PORT` environment variable overrides it.
-- **`docs/api-export`** (commit `fa75fb7`): `docs/api.md` gets a `GET /export` section covering what it returns, the line format and the `notes.md` download name.
-
-I just checked: both branches are on origin. Each has one commit and changes only its one doc file, and `server.js` is untouched. Each passed the automated checks and got one review, which approved it with no findings. As you asked (D-003), I didn't open any pull requests. I tried to confirm that on GitHub, but the `gh` command needed approval, so I didn't run it.
+**What's done (I checked the remote just now):**
+- **`docs/setup-port`** (commit `5d56dc4`) changes only `docs/setup.md`. The port is now 8080, and a new line says the `PORT` environment variable overrides it.
+- **`docs/api-export`** (commit `9fdea53`) changes only `docs/api.md`. It adds a `GET /export` section, which was checked against `server.js`.
+- Each branch is one commit on top of main. Last session, both passed the automated checks and a separate review that found no problems.
+- As you asked, I opened no pull requests and didn't touch the server. I couldn't confirm that live: listing PRs on GitHub needed your approval, so I skipped it.
 
 **Waiting on you:**
-1. **Look over the two branches.** Then either tell me to open the PRs or merge them yourself.
-2. **Answer Q-001, what "done" means for this mission.** I recommended: the setup guide says 8080 everywhere, the API doc covers `/export` as the code implements it, and each fix is approved by you and lands as its own reviewed PR. That last part conflicts with "no PRs for now," so confirm it if PRs are coming, or reword it (for example, "done when both branches are merged").
-
-Nothing else is left for me to do until you reply.
+1. **What counts as "done" (Q-001).** My earlier suggestion said "each fix merged via its own approved PR", but that no longer fits now that you don't want PRs. Is the mission done now that the branches are pushed, or once they're merged into main?
+2. **The two branches.** Should I open PRs for them now, or leave them as they are? Either way, merging stays with you.

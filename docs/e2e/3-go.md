@@ -7,98 +7,96 @@ Skill: {"skill":"hero","args":"docs-port: yes to both pieces, docs only, don't t
 ```
 
 ```
-Bash: node tools/hero-factory.ts boot docs-port --request "docs-port: yes to both pieces, docs only, don't touch the server. go ahead and do them, and push the branches, but don't open pull requests. tell m
+Bash: node tools/hero-factory.ts boot docs-port --request "yes to both pieces, docs only, don't touch the server. go ahead and do them, and push the branches, but don't open pull requests. tell me when they
 ```
 
 ```
-Bash: cat playbooks/change.md && ls missions/docs-port missions/docs-port/* && cat missions/docs-port/inbox/*.yaml && git status && git branch -a && git log --oneline -5 && node tools/hero-factory.ts help 2
+Bash: cat playbooks/change.md; cat hero-factory.yaml; git status; git branch -a; git log --oneline -5; ls missions/docs-port missions/docs-port/work 2>/dev/null
+```
+
+Recording the human's answers first.
+
+```
+Bash: W="yes to both pieces, docs only, don't touch the server. go ahead and do them, and push the branches, but don't open pull requests. tell me when they're ready"
 ```
 
 ```
-Bash: W="docs-port: yes to both pieces, docs only, don't touch the server. go ahead and do them, and push the branches, but don't open pull requests. tell me when they're ready"
+Bash: node tools/hero-factory.ts answer docs-port Q-002 --answer a --words "yes to both pieces, docs only, don't touch the server. go ahead and do them, and push the branches, but don't open pull requests. 
 ```
 
 ```
-Bash: W="docs-port: yes to both pieces, docs only, don't touch the server. go ahead and do them, and push the branches, but don't open pull requests. tell me when they're ready"
+Bash: cat docs/setup.md docs/api.md server.js package.json
+```
+
+Task 1: the port fix.
+
+```
+Bash: git switch -c docs/setup-port && node tools/hero-factory.ts put missions/docs-port/work/setup-port/spec.yaml '{"schema":"spec/1","goal":"Make docs/setup.md give the port the server actually uses (8080
 ```
 
 ```
-Bash: cat server.js docs/setup.md docs/api.md; ls -R checks
-```
-
-Recording your answers, then running the playbook for each doc fix.
-
-```
-Bash: node tools/hero-factory.ts answer docs-port Q-002 --answer b --words "docs-port: yes to both pieces, docs only, don't touch the server. go ahead and do them, and push the branches, but don't open pull
-```
-
-Now specs for both tasks.
-
-```
-Bash: cat checks/spec/spec-shape.ts | head -60; cat checks/execute/spec-commands.ts | head -40; cat package.json
+Agent: writer: Write setup.md port fix
 ```
 
 ```
-Bash: node tools/hero-factory.ts put missions/docs-port/work/setup-port/spec.yaml '{"schema":"spec/1","goal":"Make docs/setup.md give the port the server really uses: 8080, overridable with the PORT environ
-```
-
-```
-Bash: git switch -c docs/setup-port && node tools/hero-factory.ts put missions/docs-port/plan.yaml '{"schema":"plan/1","steps":[{"id":1,"title":"Fix the port in docs/setup.md (3000 to 8080, PORT override)",
-```
-
-```
-Agent: writer: Fix port in setup.md
-```
-
-```
-Bash: git diff && node tools/hero-factory.ts check execute --task missions/docs-port/work/setup-port
+Bash: node tools/hero-factory.ts check execute --task missions/docs-port/work/setup-port; git diff
 ```
 
 ```
 Agent: reviewer: Review setup.md port fix
 ```
 
-Step 1 passed review; committing and pushing its branch, then starting step 2.
-
 ```
 Bash: node tools/hero-factory.ts put missions/docs-port/work/setup-port/review.yaml '{"schema":"review/1","verdict":"approve","findings":[],"model":"fable","hero_model":"opus"}' && node tools/hero-factory.t
 ```
 
 ```
-Bash: git switch -q main && git switch -c docs/api-export
+Bash: git push -u origin docs/setup-port 2>&1 | tail -3 && git switch main && git switch -c docs/api-export
+```
+
+The port fix is pushed on `docs/setup-port`. Now starting the `/export` docs on `docs/api-export`.
+
+```
+Bash: node tools/hero-factory.ts put missions/docs-port/work/api-export/spec.yaml '{"schema":"spec/1","goal":"Document GET /export in docs/api.md so it matches server.js.","outputs":["docs/api.md"],"referen
 ```
 
 ```
-Agent: writer: Document GET /export
+Agent: writer: Write api.md export section
 ```
 
 ```
-Bash: git diff && node tools/hero-factory.ts check execute --task missions/docs-port/work/api-export
+Bash: node tools/hero-factory.ts check execute --task missions/docs-port/work/api-export; git diff
 ```
 
 ```
-Agent: reviewer: Review /export docs
+Agent: reviewer: Review api.md export section
 ```
 
 ```
 Bash: node tools/hero-factory.ts put missions/docs-port/work/api-export/review.yaml '{"schema":"review/1","verdict":"approve","findings":[],"model":"fable","hero_model":"opus"}' && node tools/hero-factory.t
 ```
 
-Both branches are pushed; I'm confirming server.js is untouched and updating the mission record.
+Now updating the plan and record.
 
 ```
-Bash: git diff --name-only main origin/docs/setup-port; git diff --name-only main origin/docs/api-export
+Bash: H="node tools/hero-factory.ts"; $H put missions/docs-port/plan.yaml '{"schema":"plan/1","steps":[{"id":1,"title":"setup.md: change the port in step 4 from 3000 to 8080 (and mention PORT overrides it)"
 ```
 
-Both doc fixes are done and their branches are pushed. I didn't open any pull requests, and `server.js` is untouched: each branch changes exactly one doc file.
+```
+Bash: node tools/hero-factory.ts put missions/docs-port/plan.yaml '{"schema":"plan/1","steps":[{"id":1,"title":"setup.md: change the port in step 4 from 3000 to 8080 (and mention PORT overrides it)","status
+```
 
-**1. `docs/setup-port`**, which changes `docs/setup.md`
-- Step 4 now says `http://localhost:8080/notes` instead of 3000.
-- I added one line after the list: "The server listens on 8080 unless the PORT environment variable is set, e.g. `PORT=3000 npm start`." This is option b of Q-002, the one I recommended; I took your "yes" to mean that one.
+Both doc fixes are done and pushed, each on its own branch. I didn't open any pull requests and didn't touch `server.js`.
 
-**2. `docs/api-export`**, which changes `docs/api.md`
-- It adds a `## GET /export` section after `POST /notes`. The section says the endpoint returns every note as `text/markdown`, downloaded as `notes.md`. It gives the line format `- <text> (<at>)`, where `<at>` is the ISO 8601 timestamp, and shows one example line.
+**`docs/setup-port`** changes `docs/setup.md`:
+- Step 4 now says `http://localhost:8080/notes` instead of `3000`.
+- A new line under the steps says the server uses 8080 by default and that the `PORT` environment variable changes it, e.g. `PORT=3000 npm start`.
 
-Each branch is cut from `main` and has one commit. Both passed the playbook's automated checks, and a separate review on a different model approved each one with no findings.
+**`docs/api-export`** changes `docs/api.md`:
+- A new `GET /export` section says it downloads every note as `notes.md` (`text/markdown`), one line per note: `- <text> (<timestamp>)`, with the timestamp as the note's ISO 8601 creation time. I checked this against `server.js`.
 
-**Still open:** Q-001, what "done" means for this mission. My proposed answer says each fix lands as its own reviewed PR, which doesn't match "no PRs for now". When you're ready, you can either have me open the PRs or merge the branches yourself, and then confirm or reword Q-001.
+For each branch, the automated checks passed (lint, the spec's text checks, and a check that only the one doc file changed). A separate review on a different model approved each change with no findings.
+
+Two things are still yours:
+- **Q-001 (what "done" means):** this is still open, and I started work before it was settled because you said to go ahead. My earlier suggestion ended with "each fix merged via its own approved PR", which no longer fits since you don't want PRs. Do you want to call it done now that the branches are pushed, or once they're merged?
+- **The two branches:** they're waiting on `origin`. Tell me if you want PRs opened later; merging stays with you.
