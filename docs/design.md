@@ -80,8 +80,9 @@ hero's history is `git log heroes`.
   pushes. When the reply is done, the Stop hook saves its text on that turn, so what the hero told
   the human is in the record and the next briefing shows it. If another session wrote the hero in the meantime, the turn is refused, so two sessions
   never interleave one record.
-- **flush** closes the session and releases the lease. A hook nudges it at about 30% of the
-  context window. That leaves room to finish a step, and it keeps the hero working in a context
+- **flush** closes the session and releases the lease. A hook nudges it once the context has
+  grown by about 30% of the window since the session started (the fixed start, system prompt and
+  project files, doesn't count). That leaves room to finish a step, and it keeps the hero working in a context
   small enough to stay sharp. The next session starts fresh with the brief.
 
 ## The playbook and its receipts
@@ -187,7 +188,7 @@ run), support for agents other than Claude Code.
 | What | Value | Set in |
 |---|---|---|
 | lease | 30 minutes, renewed every turn | `tools/hero-factory/hero.ts` |
-| flush nudge | 30% of a 200k-token context | `HERO_FACTORY_FLUSH_TOKENS` or `HERO_FACTORY_CONTEXT_TOKENS` |
+| flush nudge | growth of 30% of a 200k-token context since the session's first model call | `HERO_FACTORY_FLUSH_TOKENS` or `HERO_FACTORY_CONTEXT_TOKENS` |
 | check timeout | 60 s | `HERO_FACTORY_CHECK_TIMEOUT_MS` |
 | research note | at most 1,500 words, with sources | `checks/research/sources.ts` |
 | spec | at most 10 outputs, instructions under 300 words | `checks/spec/spec-shape.ts` |

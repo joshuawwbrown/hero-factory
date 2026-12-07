@@ -27,12 +27,15 @@ test('Stop hook: blocks once when the human\'s message has no turn, then lets go
   assert.equal(hook(c, 'stop', {}).out, '');
 });
 
-test('Stop hook: nudges a flush once when the transcript says the context is past 30%', () => {
+test('Stop hook: nudges a flush once when the context has grown 30% of the window since the session started', () => {
   const { c, top } = booted();
   const t = join(top, 'transcript.jsonl');
-  writeFileSync(t, [JSON.stringify({ type: 'user', message: { content: 'hi' } }), JSON.stringify({ type: 'assistant', message: { usage: { input_tokens: 10, cache_read_input_tokens: 61_000, cache_creation_input_tokens: 500, output_tokens: 200 } } })].join('\n') + '\n');
+  const usage = (n: number) => JSON.stringify({ type: 'assistant', message: { usage: { input_tokens: 10, cache_read_input_tokens: n, cache_creation_input_tokens: 500, output_tokens: 200 } } });
+  writeFileSync(t, [JSON.stringify({ type: 'user', message: { content: 'hi' } }), usage(87_000)].join('\n') + '\n');
+  assert.equal(hook(c, 'stop', { transcript_path: t }).out, '', 'a large start is not growth');
+  writeFileSync(t, [usage(87_000), usage(120_000), usage(148_000)].join('\n') + '\n');
   const r = hook(c, 'stop', { transcript_path: t });
-  assert.match(JSON.parse(r.out).reason, /about 62k tokens, past the flush point \(60k\)/);
+  assert.match(JSON.parse(r.out).reason, /grown by about 61k tokens since this session started, past the flush point \(60k/);
   assert.equal(hook(c, 'stop', { transcript_path: t }).out, '', 'only once per session');
   const small = hook(c, 'stop', { transcript_path: t }, { HERO_FACTORY_CONTEXT_TOKENS: '1000000' });
   assert.equal(small.out, '');
@@ -84,6 +87,24 @@ test('PreToolUse on Agent: writer needs a spec receipt, reviewer an execute rece
   assert.equal(hook(c, 'pre-agent', { tool_input: { subagent_type: 'reviewer', prompt: `Review ${T}/spec.yaml` } }).out, '');
   writeFileSync(join(c, 'docs/hi.md'), 'changed after the check\n');
   assert.match(deny(hook(c, 'pre-agent', { tool_input: { subagent_type: 'reviewer', prompt: `Review ${T}/spec.yaml` } })).permissionDecisionReason, /differs from what check execute passed/);
+});
+
+test('PreToolUse on Agent: a receipt checked with --base (a stacked branch) is judged against that base', () => {
+  const { c } = booted({ checks: true });
+  const T = 'missions/h1/work/t2';
+  mkdirSync(join(c, T), { recursive: true });
+  hf(c, ['put', `${T}/spec.yaml`, JSON.stringify({ schema: 'spec/1', goal: 'Piece 2 of the docs.', outputs: ['docs/two.md'], references: [], instructions: 'x', acceptance: ['Page two exists.'], checks: [] })]);
+  assert.equal(hf(c, ['check', 'spec', '--task', T]).status, 0);
+  git(c, 'switch', '-q', '-c', 'piece-1');
+  mkdirSync(join(c, 'docs'), { recursive: true });
+  writeFileSync(join(c, 'docs/one.md'), 'one\n');
+  git(c, 'add', 'docs/one.md');
+  git(c, 'commit', '-q', '-m', 'piece 1');
+  git(c, 'switch', '-q', '-c', 'piece-2');
+  writeFileSync(join(c, 'docs/two.md'), 'two\n');
+  assert.equal(hf(c, ['check', 'execute', '--task', T, '--base', 'piece-1']).status, 0);
+  assert.match(readFileSync(join(c, T, 'receipts/execute.yaml'), 'utf8'), /base: piece-1/);
+  assert.equal(hook(c, 'pre-agent', { tool_input: { subagent_type: 'reviewer', prompt: `Review ${T}/spec.yaml` } }).out, '');
 });
 
 test('SessionEnd flushes the open session; with none open it is silent', () => {

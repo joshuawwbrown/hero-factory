@@ -135,7 +135,7 @@ playbooks/change.md          the worked example the hero follows and adapts
 **Memory is in git, not in the context.** Every turn, with the hero's reply, is a commit to the
 `heroes` branch, pushed as it happens, so a lost session loses one turn at most. Code branches
 don't carry `missions/`; the `heroes` branch carries nothing else, and nothing is merged from it
-into `main`. At about 30% of the context window, a hook asks the hero to rewrite its brief and
+into `main`. Once a session's context has grown by about 30% of the window, a hook asks the hero to rewrite its brief and
 flush, and you start a fresh session with `hero <id>`. Two sessions can't write one hero at once:
 the second boots read-only.
 

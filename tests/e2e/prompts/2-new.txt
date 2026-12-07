@@ -1,0 +1,1 @@
+hero new docs-port: our docs are out of date. docs/setup.md says the server runs on port 3000 but it's been on 8080 for ages, and docs/api.md doesn't mention /export at all. make a plan with one piece per fix so i can say yes to each. don't change any files yet

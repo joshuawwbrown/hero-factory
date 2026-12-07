@@ -34,10 +34,11 @@ export function hookStop(root: string, input: Record<string, any>): HookOut {
   if (reply && recordReply(root, s.hero, s.id, reply)) l = readLocal(root);
   const used = contextTokens(input.transcript_path);
   const limit = flushAt();
-  if (used && used.tokens >= limit && l.nudged?.[s.id] !== 'flush') {
+  const grown = used ? used.tokens - used.start : 0;
+  if (used && grown >= limit && l.nudged?.[s.id] !== 'flush') {
     l.nudged = { ...(l.nudged ?? {}), [s.id]: 'flush' };
     writeLocal(root, l);
-    return block(`Context is at about ${Math.round(used.tokens / 1000)}k tokens${used.rough ? ' (rough estimate)' : ''}, past the flush point (${Math.round(limit / 1000)}k). Finish the current step, rewrite missions/${s.hero}/brief.md, record the turn, run node tools/hero-factory.ts flush ${s.hero}, and tell the human to start a fresh session with: ${skillName(root)} ${s.hero}`);
+    return block(`The context has grown by about ${Math.round(grown / 1000)}k tokens since this session started${used.rough ? ' (rough estimate)' : ''}, past the flush point (${Math.round(limit / 1000)}k, 30% of the window). Finish the current step, rewrite missions/${s.hero}/brief.md, record the turn, run node tools/hero-factory.ts flush ${s.hero}, and tell the human to start a fresh session with: ${skillName(root)} ${s.hero}`);
   }
   return allow;
 }
@@ -79,35 +80,42 @@ export function flushAt(): number {
 }
 
 /**
- * How full the context is. No hook input reports it, so read the transcript: the newest assistant
- * entry's usage (input plus cache reads and writes) is the size of the context it was given. If the
- * transcript has no usage, fall back to its size in bytes / 8 as a rough proxy.
+ * How full the context is, and how full it was at the start. No hook input reports it, so read the
+ * transcript: an assistant entry's usage (input plus cache reads and writes) is the size of the
+ * context it was given. The first one is the session's fixed start (system prompt, tools, project
+ * files), which can be a large share of the window before any work; the flush point counts growth
+ * from there. Without usage, fall back to the transcript's size in bytes / 8 as a rough proxy.
  */
-export function contextTokens(transcript?: string): { tokens: number; rough: boolean } | null {
+export function contextTokens(transcript?: string): { tokens: number; start: number; rough: boolean } | null {
   if (!transcript || !existsSync(transcript)) return null;
   const size = statSync(transcript).size;
-  const want = Math.min(size, 512 * 1024);
-  const buf = Buffer.alloc(want);
-  const fd = openSync(transcript, 'r');
-  try {
-    readSync(fd, buf, 0, want, size - want);
-  } finally {
-    closeSync(fd);
-  }
-  const lines = buf.toString('utf8').split('\n').reverse();
-  for (const line of lines) {
-    if (!line.includes('"usage"')) continue;
+  const chunk = (from: number, len: number) => {
+    const buf = Buffer.alloc(len);
+    const fd = openSync(transcript, 'r');
     try {
-      const e = JSON.parse(line);
-      const u = e?.message?.usage;
-      if (u && typeof u.input_tokens === 'number') {
-        return { tokens: u.input_tokens + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + (u.output_tokens ?? 0), rough: false };
-      }
-    } catch {
-      /* a partial first line */
+      readSync(fd, buf, 0, len, from);
+    } finally {
+      closeSync(fd);
     }
-  }
-  return { tokens: Math.round(size / 8), rough: true };
+    return buf.toString('utf8').split('\n');
+  };
+  const usage = (line: string): number | null => {
+    if (!line.includes('"usage"')) return null;
+    try {
+      const u = JSON.parse(line)?.message?.usage;
+      if (u && typeof u.input_tokens === 'number') return u.input_tokens + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + (u.output_tokens ?? 0);
+    } catch {
+      /* a line cut by the chunk */
+    }
+    return null;
+  };
+  const want = Math.min(size, 512 * 1024);
+  let tokens: number | null = null;
+  for (const line of chunk(size - want, want).reverse()) if ((tokens = usage(line)) !== null) break;
+  if (tokens === null) return { tokens: Math.round(size / 8), start: 0, rough: true };
+  let start: number | null = null;
+  for (const line of chunk(0, want)) if ((start = usage(line)) !== null) break;
+  return { tokens, start: start ?? 0, rough: false };
 }
 
 /** PreToolUse on Agent: a writer needs a current spec receipt; a reviewer a current execute receipt. */
@@ -121,7 +129,8 @@ export function hookPreAgent(root: string, input: Record<string, any>): HookOut 
   const stage = type === 'writer' ? 'spec' : 'execute';
   const st = receiptStatus(root, wd, stage);
   if (st.current) return allow;
-  return deny(`No current ${stage} receipt for ${wd.slice(root.length + 1)}: ${st.why}. Run the check first (node tools/hero-factory.ts check ${stage} --task ${wd.slice(root.length + 1)}).`);
+  const run = /\brun\b/.test(st.why) ? '' : ` Run the check first (node tools/hero-factory.ts check ${stage} --task ${wd.slice(root.length + 1)}).`;
+  return deny(`No current ${stage} receipt for ${wd.slice(root.length + 1)}: ${st.why}.${run}`);
 }
 
 function deny(reason: string): HookOut {

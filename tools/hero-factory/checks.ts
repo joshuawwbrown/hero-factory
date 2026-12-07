@@ -181,6 +181,7 @@ export function cmdCheck(root: string, stage: string, o: { task?: string; base?:
       stage: st,
       input_sha: shas.input,
       output_sha: shas.output,
+      ...(o.base ? { base: o.base } : {}),
       checks: runs.map((r) => ({ check: r.id, result: r.findings.some((f) => f.severity === 'waived') ? 'waived' : r.findings.some((f) => f.severity === 'warn') ? 'warn' : 'pass' })),
       waived: usedWaivers,
       at: now(),

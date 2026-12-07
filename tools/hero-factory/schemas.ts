@@ -141,6 +141,7 @@ export const SCHEMAS: Record<string, Record<string, Spec>> = {
     stage: rstr({ enum: [...STAGES] }),
     input_sha: str({ req: true }),
     output_sha: str({ req: true }),
+    base: str(),
     checks: list(obj({ check: rstr(), result: rstr({ enum: ['pass', 'warn', 'waived'] }) }), { req: true }),
     waived: list(obj({ check: rstr(), words: rstr(), at: time() }), { req: true }),
     at: time(),

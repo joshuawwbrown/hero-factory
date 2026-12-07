@@ -1,0 +1,1 @@
+Install Hero Factory with `npx {{SOURCE}} install`, then commit what it adds on a branch and push the branch. There's no GitHub here, so don't open a pull request; I'll merge it myself.

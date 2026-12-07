@@ -28,5 +28,6 @@ What earlier runs of the same demo found in the kit:
 - In day 2, the gate before the reviewer refused twice: the hero had checked piece 2 against piece
   1's branch, and the gate compares against `main`. It re-ran the check the gate's way and went on.
 
-Still open: at the end of day 2 the flush hook fired early ("hit its context limit"), because its
-default threshold is lower than a session's starting context. That one is next on the list.
+- At the end of day 2 the flush hook fired early ("hit its context limit"): it counted the
+  session's fixed start (system prompt, tools, project files) against the 30%. It now counts only
+  growth since the session's first model call.

@@ -85,8 +85,9 @@ spending money, messaging people, changing access. Stop and ask in chat, or file
 
 ## Flush: at about 30% of context
 
-Long sessions get worse, and the folder is the memory. At about 30% of the context window (the
-Stop hook tells you when the transcript says so), or when the human says `hero flush`:
+Long sessions get worse, and the folder is the memory. When the context has grown by about 30% of
+the window since the session started (the Stop hook reads the transcript and tells you), or when
+the human says `hero flush`:
 
 1. Rewrite `missions/<id>/brief.md`: where we are, what's next and what's waiting on whom, in a
    few short paragraphs for a person.
