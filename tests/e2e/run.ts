@@ -218,7 +218,7 @@ function report() {
     `Installed from \`${SOURCE}\`. ${sessions.length} sessions, ${Math.round(secs / 60)} min of session time, $${cost.toFixed(2)}.`, '');
   L.push('A fresh agent installs Hero Factory into a small note server (`tests/e2e/fixture`) from one line,',
     'and then a hero runs across three more sessions, each in a fresh clone. Between sessions the script',
-    'stands in for the human: it merges the install. Run it yourself with `node tests/e2e/run.ts`.', , 'Not covered here: opening real pull requests and the GitHub Action (there is no GitHub in the', 'test; \`pr --dry-run\` runs everything up to the push), two sessions contending for one hero, and a', 'flush in the middle of a long session. The unit tests (\`npm test\`) cover those paths offline.', '');
+    'stands in for the human: it merges the install. Run it yourself with `node tests/e2e/run.ts`.', '', 'Not covered here: opening real pull requests and the GitHub Action (there is no GitHub in the', 'test; \`pr --dry-run\` runs everything up to the push), two sessions contending for one hero, and a', 'flush in the middle of a long session. The unit tests (\`npm test\`) cover those paths offline.', '');
   L.push('| Session | Prompt | Time | Turns | Cost |', '|---|---|---|---|---|');
   for (const s of sessions) L.push(`| [${s.name}](${s.name}.md) | ${s.prompt.replace(/\|/g, '\\|').replace(/\n/g, ' ')} | ${s.seconds < 90 ? `${s.seconds} s` : `${Math.round(s.seconds / 60)} min`} | ${s.turns ?? '?'} | $${s.cost?.toFixed(2) ?? '?'} |`);
   L.push('', '## Checks', '', '| | Session | Check | Detail |', '|---|---|---|---|');
