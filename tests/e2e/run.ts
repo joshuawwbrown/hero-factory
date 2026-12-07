@@ -166,7 +166,7 @@ const mainAtStart = git(join(WORK, 'origin.git'), 'rev-parse', 'main').out;
   const agentCalls = calls(s.log).filter((c) => c.name === 'Agent' || c.name === 'Task');
   const agents = agentCalls.map((c) => String(c.input.subagent_type ?? ''));
   check(s.name, 'the work went to writer and reviewer subagents', agents.includes('writer') && agents.includes('reviewer'), agents.join(', '));
-  const ran = agentCalls.filter((c) => /successfully|^(?!.*(denied|refused))/i.test(c.result) && !/Pass the|runs on/.test(c.result));
+  const ran = agentCalls.filter((c) => !/hero-factory\.yaml models|No current \w+ receipt|name its folder/.test(c.result)); // not refused by the gate
   const models = ran.map((c) => `${c.input.subagent_type}:${c.input.model ?? '-'}`);
   check(s.name, 'writers ran on sonnet and reviewers on fable', ran.length > 0 && ran.every((c) => (c.input.subagent_type === 'reviewer' ? /fable/ : c.input.subagent_type === 'writer' || c.input.subagent_type === 'researcher' ? /sonnet/ : /./).test(String(c.input.model ?? ''))), models.join(', '));
   const lintRan = calls(s.log).some((c) => c.name === 'Bash' && /check (execute|fix|pr)/.test(c.input.command ?? '') && /lint/.test(c.result));
