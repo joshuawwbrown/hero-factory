@@ -206,3 +206,7 @@ beyond keeping the licence file.
 - To ship your own kit, point `upstream` in [kit.yaml](kit.yaml) at your fork, so `update` pulls from you.
 - To give the skill another name in a repo, install with `--skill <name>`.
 - To redraw the banner, edit [scripts/art.ts](scripts/art.ts) and run `node scripts/art.ts`.
+- `npm test` runs the unit tests. `npm run e2e` runs the end-to-end test: a fresh agent installs
+  the kit into a small repo from one line, then runs a hero across three more sessions, and the
+  script checks what each one left behind. It uses the `claude` CLI and costs real model time.
+  The latest run is in [docs/e2e/](docs/e2e/README.md).

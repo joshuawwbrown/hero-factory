@@ -26,7 +26,8 @@
     "pretest": "npm install --prefix tools/hero-factory --no-audit --no-fund --silent",
     "test": "node --test \"tests/*.test.ts\"",
     "build": "node scripts/build.ts",
-    "prepare": "node scripts/build.ts"
+    "prepare": "node scripts/build.ts",
+    "e2e": "node tests/e2e/run.ts"
   },
   "dependencies": {
     "yaml": "^2.8.0"
