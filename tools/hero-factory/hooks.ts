@@ -1,7 +1,7 @@
 // Claude Code hook handlers, run as `hero-factory hook <event>` from .claude/settings.json.
 // Each reads the hook's JSON on stdin and answers in the form that event expects.
 import { closeSync, existsSync, openSync, readSync, statSync } from 'node:fs';
-import { cmdFlush, lastTurnAt, ourSession, readLocal, writeLocal } from './hero.ts';
+import { cmdFlush, lastTurnAt, ourSession, readLocal, recordReply, writeLocal } from './hero.ts';
 import { findTaskInText, receiptStatus } from './receipts.ts';
 import { now, skillName } from './util.ts';
 
@@ -19,16 +19,19 @@ export function hookPrompt(root: string): HookOut {
   return allow;
 }
 
-/** Stop: block once if the open hero session has no turn since the last prompt; nudge a flush near 30%. */
+/** Stop: block once if the open hero session has no turn since the last prompt; save the reply on
+ *  the turn; nudge a flush near 30%. */
 export function hookStop(root: string, input: Record<string, any>): HookOut {
-  if (input.stop_hook_active) return allow;
-  const l = readLocal(root);
+  let l = readLocal(root);
   const s = l.session;
   if (!s || !ourSession(root, s.hero)) return allow;
   const last = lastTurnAt(root, s.hero, s.id);
   if (l.last_prompt && (!last || Date.parse(last) < Date.parse(l.last_prompt))) {
+    if (input.stop_hook_active) return allow; // blocked once already
     return block(`Hero ${s.hero} (${s.id}) has no turn recorded for the human's last message. Record it before you finish: node tools/hero-factory.ts turn ${s.hero} --asked "..." --did "..." --next "..."`);
   }
+  const reply = typeof input.last_assistant_message === 'string' ? input.last_assistant_message : lastReply(input.transcript_path);
+  if (reply && recordReply(root, s.hero, s.id, reply)) l = readLocal(root);
   const used = contextTokens(input.transcript_path);
   const limit = flushAt();
   if (used && used.tokens >= limit && l.nudged?.[s.id] !== 'flush') {
@@ -41,6 +44,32 @@ export function hookStop(root: string, input: Record<string, any>): HookOut {
 
 function block(reason: string): HookOut {
   return { out: JSON.stringify({ decision: 'block', reason }), code: 0 };
+}
+
+/** The text of the newest assistant message in the transcript (the reply the human sees). */
+export function lastReply(transcript?: string): string | null {
+  if (!transcript || !existsSync(transcript)) return null;
+  const size = statSync(transcript).size;
+  const want = Math.min(size, 512 * 1024);
+  const buf = Buffer.alloc(want);
+  const fd = openSync(transcript, 'r');
+  try {
+    readSync(fd, buf, 0, want, size - want);
+  } finally {
+    closeSync(fd);
+  }
+  for (const line of buf.toString('utf8').split('\n').reverse()) {
+    if (!line.includes('"assistant"')) continue;
+    try {
+      const e = JSON.parse(line);
+      if (e?.type !== 'assistant' || e.isSidechain) continue;
+      const text = (e.message?.content ?? []).filter((c: any) => c?.type === 'text').map((c: any) => c.text).join('\n').trim();
+      if (text) return text;
+    } catch {
+      /* a partial first line */
+    }
+  }
+  return null;
 }
 
 /** The flush point in tokens: HERO_FACTORY_FLUSH_TOKENS, else 30% of HERO_FACTORY_CONTEXT_TOKENS (default 200k). */

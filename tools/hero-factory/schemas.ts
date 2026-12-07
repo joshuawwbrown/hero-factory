@@ -90,6 +90,7 @@ export const SCHEMAS: Record<string, Record<string, Spec>> = {
         did: list(rstr(), { req: true }),
         links: list(rstr()),
         next: str({ req: true }),
+        replied: str(), // the hero's reply to the human, saved by the Stop hook
       }),
       { req: true },
     ),

@@ -47,7 +47,8 @@ Before every reply to the human, record the turn:
 hf turn <id> --asked "<their request, short>" --did "<one thing>" --did "<another>" --next "<next step>" [--link <path>]
 ```
 
-This commits and pushes the record. A Stop hook blocks once if you forget. Keep `plan.yaml` and
+This commits and pushes the record. A Stop hook blocks once if you forget, and saves your reply on
+the turn, so what you tell the human is in the record too. Keep `plan.yaml` and
 `next.yaml` current with `hf put` when they change. `next` says whose move it is: `who: hero`
 or `who: human`.
 

@@ -294,6 +294,8 @@ function briefing(root: string, id: string, o: { mode: 'WRITING' | 'READ-ONLY'; 
   if (last) {
     out.push('', `## Last session: ${last.id} (${last.closed_as ?? 'open'}), its last turns`);
     for (const t of last.turns.slice(-3)) out.push(`- turn ${t.n} (${t.at}): asked "${t.asked}"; did ${t.did.join('; ')}; next: ${t.next}`);
+    const said = [...last.turns].reverse().find((t: Rec) => t.replied);
+    if (said) out.push('', `Its last reply to the human (turn ${said.n}):`, '', ...String(said.replied).split('\n').map((l: string) => `> ${l}`));
   }
   const findings = tryRead(join(dir, 'findings.yaml'), 'findings/1');
   if (findings?.items?.length) {
@@ -502,6 +504,24 @@ export function cmdList(root: string): string {
   });
   if (fp && fp !== 'offline') lines.push(`(could not fetch ${g.HEROES()}: ${fp})`);
   return lines.join('\n');
+}
+
+/** Save the hero's reply to the human on the session's latest turn, and push it. The Stop hook
+ *  calls this, so what the hero said in chat is in the record, not only in the transcript. */
+export function recordReply(root: string, id: string, sid: string, text: string): boolean {
+  const p = join(heroDir(root, id), 'journal', `${sid}.yaml`);
+  const s = tryRead(p, 'session/1');
+  if (!s?.turns.length || !text.trim()) return false;
+  const t = s.turns[s.turns.length - 1];
+  const reply = text.trim().length > 6000 ? text.trim().slice(0, 6000) + ' …' : text.trim();
+  if (t.replied === reply) return false;
+  t.replied = reply;
+  writeRecord(p, s);
+  const c = g.commitHero(root, id, `hero ${id}: ${sid} turn ${t.n} reply`);
+  const l = readLocal(root);
+  (l.synced ??= {})[id] = c.tree;
+  writeLocal(root, l);
+  return true;
 }
 
 export function lastTurnAt(root: string, id: string, sid: string): string | null {

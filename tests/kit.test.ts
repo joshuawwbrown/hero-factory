@@ -38,6 +38,27 @@ test('Stop hook: nudges a flush once when the transcript says the context is pas
   assert.equal(small.out, '');
 });
 
+test('Stop hook: saves the hero\'s reply on the turn, and the next boot shows it', () => {
+  const { c, origin, top } = booted();
+  hook(c, 'prompt', { prompt: 'plan it' });
+  hf(c, ['turn', 'h1', '--asked', 'plan it', '--did', 'wrote the plan', '--next', 'human approves']);
+  const t = join(top, 'transcript.jsonl');
+  writeFileSync(t, [
+    JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: 'from a subagent' }] }, isSidechain: true }),
+    JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: 'Plan written.\nOne catch: /export drops note ids.' }] } }),
+  ].join('\n') + '\n');
+  assert.equal(hook(c, 'stop', { transcript_path: t }).out, '');
+  assert.match(git(origin, 'show', 'heroes:missions/h1/journal/S-0001.yaml'), /replied: \|-?\s+Plan written\.\s+One catch: \/export drops note ids\./);
+  hf(c, ['flush', 'h1']);
+  const b = hf(c, ['boot', 'h1', '--request', 'next day']);
+  assert.match(b.out, /Its last reply to the human \(turn 1\):\s+> Plan written\.\s+> One catch/);
+  // the input field, when Claude Code sends it, wins over the transcript
+  hook(c, 'prompt', { prompt: 'go' });
+  hf(c, ['turn', 'h1', '--asked', 'go', '--did', 'x', '--next', 'y']);
+  hook(c, 'stop', { last_assistant_message: 'Done: piece 1 is ready.', transcript_path: t });
+  assert.match(readFileSync(join(c, 'missions/h1/journal/S-0002.yaml'), 'utf8'), /replied: "Done: piece 1 is ready\."/);
+});
+
 test('Stop hook does nothing when no hero session is open', () => {
   const { clones } = world(1);
   assert.equal(hook(clones[0], 'stop', {}).out, '');
