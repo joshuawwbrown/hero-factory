@@ -1,0 +1,18 @@
+schema: plan/1
+steps:
+  - id: 1
+    title: "setup-port: docs/setup.md step 4, localhost:3000 -> localhost:8080 (branch docs/setup-port, commit 088f58d; PR not opened, D-007)"
+    status: done
+    check: execute checks + one review (fable, approve); matches server.js default PORT 8080
+  - id: 2
+    title: "setup-port-in-use: docs/setup.md, what to do when 8080 is taken (docs only, D-005; branch docs/setup-port-in-use stacked on step 1, commit 9ce2968; PR not opened)"
+    status: done
+    check: execute checks + one review (fable, approve); error text verified by running two servers on 8080
+  - id: 3
+    title: "api-export: docs/api.md, document GET /export as it is, limits included (branch docs/api-export, commit 0035e28; PR not opened)"
+    status: done
+    check: execute checks + one review (fable, approve); matches the server.js /export handler
+  - id: 4
+    title: "export-migration: write-up of whether GET /export is enough for the migration; write-up only, do not build (D-006)"
+    status: done
+    check: missions/release-docs/work/export-migration/writeup.md, for the human to read

@@ -1,0 +1,10 @@
+diff --git a/docs/setup.md b/docs/setup.md
+index 1dd6b23..4af67ae 100644
+--- a/docs/setup.md
++++ b/docs/setup.md
+@@ -3,4 +3,4 @@
+ 1. Install Node.
+ 2. Run `npm install`.
+ 3. Run `npm start`.
+-4. Open http://localhost:3000/notes.
++4. Open http://localhost:8080/notes.

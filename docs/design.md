@@ -45,7 +45,7 @@ Three choices shape the rest:
 | `next.yaml` | the next moves, and whose move each one is |
 | `inbox/Q-nnn.yaml`, `inbox/R-nnn.yaml` | open questions (options, a recommendation) and requests (acts only the human can do) |
 | `decisions/D-nnn.yaml` | the human's decisions, verbatim, with their source |
-| `journal/S-nnnn.yaml` | one file per session, one entry per turn: what was asked, what was done, what's next |
+| `journal/S-nnnn.yaml` | one file per session, one entry per turn: what was asked, what was done, what's next, and the hero's reply |
 | `findings.yaml` | review findings by class, so a recurring class can become a check |
 | `lease.yaml` | which session may write, until when |
 | `work/<task>/` | one run of the playbook: research notes, spec, review, fix, receipts, PR record |
@@ -77,10 +77,12 @@ hero's history is `git log heroes`.
   briefing says READ-ONLY and the hero writes nothing. A lease that ran out marks its session
   abandoned.
 - **turn** comes before every reply. It appends to the journal, renews the lease, commits and
-  pushes. If another session wrote the hero in the meantime, the turn is refused, so two sessions
+  pushes. When the reply is done, the Stop hook saves its text on that turn, so what the hero told
+  the human is in the record and the next briefing shows it. If another session wrote the hero in the meantime, the turn is refused, so two sessions
   never interleave one record.
-- **flush** closes the session and releases the lease. A hook nudges it at about 30% of the
-  context window. That leaves room to finish a step, and it keeps the hero working in a context
+- **flush** closes the session and releases the lease. A hook nudges it once the context has
+  grown by about 30% of the window since the session started (the fixed start, system prompt and
+  project files, doesn't count). That leaves room to finish a step, and it keeps the hero working in a context
   small enough to stay sharp. The next session starts fresh with the brief.
 
 ## The playbook and its receipts
@@ -140,7 +142,7 @@ program.
 | PreToolUse hook on `Agent` | refuses a writer without a current spec receipt, a reviewer without a current execute receipt | inspect what the subagent then does |
 | git hooks | pre-commit runs `check pr --staged`; pre-push refuses `main` | apply to commits made with hooks turned off |
 | GitHub Action | runs `check pr` on every pull request | block a merge unless `main` is protected |
-| Branch protection on `main` | the real guard: nothing reaches `main` without a pull request and a passing check | exist unless the human turns it on (`init` lists the step) |
+| Branch protection on `main` | the real guard: nothing reaches `main` without a pull request and a passing check | exist unless the human turns it on (`install` lists the step) |
 
 ## Where it runs
 
@@ -149,7 +151,7 @@ that reaches out to others. The reason is Claude Code itself: a cloud session wi
 repository loads no project hooks or permission rules, while a single-repo session does. Installed
 per repo, every session is single-repo and every guard loads.
 
-`install` copies the kit-owned paths (listed in `kit.yaml`), merges `.claude/settings.json`
+`install` (`npx github:joshuawwbrown/hero-factory install`, which an agent can run) copies the kit-owned paths (listed in `kit.yaml`), merges `.claude/settings.json`
 without removing anything, adds the rules to `AGENTS.md` (or to `HERO-FACTORY.md`, imported from
 `CLAUDE.md`, when the repo has its own `AGENTS.md`), and never overwrites `checks/local/`. If the
 repo has its own `hero` skill, `install --skill <name>` installs the kit's skill under another name.
@@ -186,8 +188,10 @@ run), support for agents other than Claude Code.
 | What | Value | Set in |
 |---|---|---|
 | lease | 30 minutes, renewed every turn | `tools/hero-factory/hero.ts` |
-| flush nudge | 30% of a 200k-token context | `HERO_FACTORY_FLUSH_TOKENS` or `HERO_FACTORY_CONTEXT_TOKENS` |
+| flush nudge | growth of 30% of a 200k-token context since the session's first model call | `HERO_FACTORY_FLUSH_TOKENS` or `HERO_FACTORY_CONTEXT_TOKENS` |
 | check timeout | 60 s | `HERO_FACTORY_CHECK_TIMEOUT_MS` |
+| models | hero opus, researcher sonnet, writer sonnet, fixer sonnet, reviewer fable | `hero-factory.yaml` `models` |
+| linters | what install finds; run at execute, fix and pr | `hero-factory.yaml` `lint` |
 | research note | at most 1,500 words, with sources | `checks/research/sources.ts` |
 | spec | at most 10 outputs, instructions under 300 words | `checks/spec/spec-shape.ts` |
 | review | a warning past 12 findings | `checks/review/review-shape.ts` |

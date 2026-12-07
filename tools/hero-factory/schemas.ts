@@ -90,6 +90,7 @@ export const SCHEMAS: Record<string, Record<string, Spec>> = {
         did: list(rstr(), { req: true }),
         links: list(rstr()),
         next: str({ req: true }),
+        replied: str(), // the hero's reply to the human, saved by the Stop hook
       }),
       { req: true },
     ),
@@ -140,6 +141,7 @@ export const SCHEMAS: Record<string, Record<string, Spec>> = {
     stage: rstr({ enum: [...STAGES] }),
     input_sha: str({ req: true }),
     output_sha: str({ req: true }),
+    base: str(),
     checks: list(obj({ check: rstr(), result: rstr({ enum: ['pass', 'warn', 'waived'] }) }), { req: true }),
     waived: list(obj({ check: rstr(), words: rstr(), at: time() }), { req: true }),
     at: time(),
@@ -162,7 +164,13 @@ export const SCHEMAS: Record<string, Record<string, Spec>> = {
     kit_paths: list(rstr(), { req: true }),
     template_paths: list(rstr()),
     merged_paths: list(rstr()),
-    page_rules: obj({ no_run_any_app: { t: 'bool' } }, { open: true }),
+  },
+  'settings/1': {
+    models: obj({ hero: str(), researcher: str(), writer: str(), fixer: str(), reviewer: str() }),
+    lint: list(rstr()),
+    commands: list(rstr()),
+    checks_off: list(rstr()),
+    page_avoid: list(rstr()),
   },
   'checks-output/1': { findings: list(finding, { req: true }) },
 };

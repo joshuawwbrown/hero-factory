@@ -5,6 +5,8 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 export { parseYaml, readRecord } from '../../tools/hero-factory/records.ts';
 export { validate } from '../../tools/hero-factory/schemas.ts';
+export { diffSha } from '../../tools/hero-factory/git.ts';
+export { reviewSha } from '../../tools/hero-factory/receipts.ts';
 
 export interface Finding {
   check: string;

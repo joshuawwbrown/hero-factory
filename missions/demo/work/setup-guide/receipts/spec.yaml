@@ -1,9 +1,0 @@
-schema: receipt/1
-stage: spec
-input_sha: dc9aeb494f61aff0bdce6e42079d70e8b41fb85ba2506657c4ff143f0f9b074e
-output_sha: d8ff67afa5739bb0aea6a0a8c0486f876fe41d3c01c97bf4153cb55db7be06bb
-checks:
-  - check: spec/spec-shape
-    result: pass
-waived: []
-at: 2026-12-06T19:24:21+00:00

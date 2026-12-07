@@ -42,17 +42,23 @@ The sample to copy is [`pr/no-merge-markers.sh`](pr/no-merge-markers.sh): about 
 | research | `sources` | no Sources section with a link or path; over 1,500 words (long uncited paragraphs) |
 | spec | `spec-shape` | not a valid `spec/1`; over 10 outputs; instructions over 300 words; a missing reference; outputs inside `missions/` (acceptance criteria too short to test) |
 | execute, fix | `outputs-only` | a changed file the spec does not list as an output; no change at all |
-| execute, fix | `spec-commands` | any of the spec's own `checks:` commands exiting non-zero |
+| execute, fix | `lint` | any command under `lint` in `hero-factory.yaml` exiting non-zero |
+| execute, fix | `spec-commands` | any of the spec's own `checks:` commands exiting non-zero (`! cmd`: exiting zero); a command that isn't one plain command, matches no pattern under `commands` in `hero-factory.yaml`, or writes a file |
 | review | `review-shape` | not a valid `review/1`; a quote that is not in the diff; "changes" with no findings (more than 12 findings) |
-| fix | `fix-response` | a review finding with no response in `fix.yaml`; a decline with no reason (a "fixed" quote still being added) |
+| fix | `fix-response` | a review finding with no response in `fix.yaml`; a decline with no reason (warns: a "fixed" quote still being added; for `missing-case` it warns instead if the change is identical to the reviewed one, which needs a current review receipt, else the quote rule applies) |
 | pr | `secrets` | key and token shapes, private keys, password literals, personal emails and phone numbers in added lines |
 | pr | `file-size` | a file over 100 KB |
 | pr | `scratch-files` | `.tmp`, `.bak`, `.orig`, `.log`, `scratch*`, `.DS_Store` and friends |
 | pr | `todo-owner` | a new TODO or FIXME that names no owner |
 | pr | `kit-paths` | a kit-owned file changed outside `hero-factory update` |
-| pr | `page` | on README, llms.txt, AGENTS.md and docs: a command that doesn't exist, an image without alt text, a broken link or anchor, claim words |
+| pr | `page` | on README, llms.txt, AGENTS.md and docs: a command that doesn't exist, an image without alt text, a broken link or anchor, claim words, a name listed under `page_avoid` in `hero-factory.yaml` |
+| pr | `lint` | the same linters, once more on the whole change |
 | pr | `folder-width`, `test-beside`, `docs-touched` | (a folder over 30 entries; new code with no test; code changed with no doc) |
 | pr | `no-merge-markers` | leftover conflict markers (the sample) |
+
+**Style checks can be turned off** with `checks_off` in `hero-factory.yaml`: `page`, `todo-owner`,
+`scratch-files`, `test-beside`, `docs-touched`, `file-size`, `folder-width`. The rest are safety
+checks and always run.
 
 Put `hero-factory: allow` on a line to exempt it from the line-based checks (secrets, TODOs and
 page words), for example a deliberately fake key in a test.

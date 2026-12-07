@@ -27,15 +27,39 @@ test('Stop hook: blocks once when the human\'s message has no turn, then lets go
   assert.equal(hook(c, 'stop', {}).out, '');
 });
 
-test('Stop hook: nudges a flush once when the transcript says the context is past 30%', () => {
+test('Stop hook: nudges a flush once when the context has grown 30% of the window since the session started', () => {
   const { c, top } = booted();
   const t = join(top, 'transcript.jsonl');
-  writeFileSync(t, [JSON.stringify({ type: 'user', message: { content: 'hi' } }), JSON.stringify({ type: 'assistant', message: { usage: { input_tokens: 10, cache_read_input_tokens: 61_000, cache_creation_input_tokens: 500, output_tokens: 200 } } })].join('\n') + '\n');
+  const usage = (n: number) => JSON.stringify({ type: 'assistant', message: { usage: { input_tokens: 10, cache_read_input_tokens: n, cache_creation_input_tokens: 500, output_tokens: 200 } } });
+  writeFileSync(t, [JSON.stringify({ type: 'user', message: { content: 'hi' } }), usage(87_000)].join('\n') + '\n');
+  assert.equal(hook(c, 'stop', { transcript_path: t }).out, '', 'a large start is not growth');
+  writeFileSync(t, [usage(87_000), usage(120_000), usage(148_000)].join('\n') + '\n');
   const r = hook(c, 'stop', { transcript_path: t });
-  assert.match(JSON.parse(r.out).reason, /about 62k tokens, past the flush point \(60k\)/);
+  assert.match(JSON.parse(r.out).reason, /grown by about 61k tokens since this session started, past the flush point \(60k/);
   assert.equal(hook(c, 'stop', { transcript_path: t }).out, '', 'only once per session');
   const small = hook(c, 'stop', { transcript_path: t }, { HERO_FACTORY_CONTEXT_TOKENS: '1000000' });
   assert.equal(small.out, '');
+});
+
+test('Stop hook: saves the hero\'s reply on the turn, and the next boot shows it', () => {
+  const { c, origin, top } = booted();
+  hook(c, 'prompt', { prompt: 'plan it' });
+  hf(c, ['turn', 'h1', '--asked', 'plan it', '--did', 'wrote the plan', '--next', 'human approves']);
+  const t = join(top, 'transcript.jsonl');
+  writeFileSync(t, [
+    JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: 'from a subagent' }] }, isSidechain: true }),
+    JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: 'Plan written.\nOne catch: /export drops note ids.' }] } }),
+  ].join('\n') + '\n');
+  assert.equal(hook(c, 'stop', { transcript_path: t }).out, '');
+  assert.match(git(origin, 'show', 'heroes:missions/h1/journal/S-0001.yaml'), /replied: \|-?\s+Plan written\.\s+One catch: \/export drops note ids\./);
+  hf(c, ['flush', 'h1']);
+  const b = hf(c, ['boot', 'h1', '--request', 'next day']);
+  assert.match(b.out, /Its last reply to the human \(turn 1\):\s+> Plan written\.\s+> One catch/);
+  // the input field, when Claude Code sends it, wins over the transcript
+  hook(c, 'prompt', { prompt: 'go' });
+  hf(c, ['turn', 'h1', '--asked', 'go', '--did', 'x', '--next', 'y']);
+  hook(c, 'stop', { last_assistant_message: 'Done: piece 1 is ready.', transcript_path: t });
+  assert.match(readFileSync(join(c, 'missions/h1/journal/S-0002.yaml'), 'utf8'), /replied: "Done: piece 1 is ready\."/);
 });
 
 test('Stop hook does nothing when no hero session is open', () => {
@@ -49,20 +73,48 @@ test('PreToolUse on Agent: writer needs a spec receipt, reviewer an execute rece
   mkdirSync(join(c, T), { recursive: true });
   const deny = (r: { out: string }) => JSON.parse(r.out).hookSpecificOutput;
   assert.equal(hook(c, 'pre-agent', { tool_name: 'Agent', tool_input: { subagent_type: 'Explore', prompt: 'look' } }).out, '');
-  assert.match(deny(hook(c, 'pre-agent', { tool_input: { subagent_type: 'writer', prompt: 'do the thing' } })).permissionDecisionReason, /name its folder in the prompt/);
-  const w = deny(hook(c, 'pre-agent', { tool_input: { subagent_type: 'writer', prompt: `Make ${T}/spec.yaml` } }));
+  assert.match(deny(hook(c, 'pre-agent', { tool_input: { subagent_type: 'writer', model: 'sonnet', prompt: 'do the thing' } })).permissionDecisionReason, /name its folder in the prompt/);
+  const w = deny(hook(c, 'pre-agent', { tool_input: { subagent_type: 'writer', model: 'sonnet', prompt: `Make ${T}/spec.yaml` } }));
   assert.equal(w.permissionDecision, 'deny');
   assert.match(w.permissionDecisionReason, /No current spec receipt/);
   hf(c, ['put', `${T}/spec.yaml`, JSON.stringify({ schema: 'spec/1', goal: 'Say hello in the docs.', outputs: ['docs/hi.md'], references: [], instructions: 'x', acceptance: ['The page says hello.'], checks: [] })]);
   assert.equal(hf(c, ['check', 'spec', '--task', T]).status, 0);
-  assert.equal(hook(c, 'pre-agent', { tool_input: { subagent_type: 'writer', prompt: `Make ${T}/spec.yaml` } }).out, '');
-  assert.match(deny(hook(c, 'pre-agent', { tool_input: { subagent_type: 'reviewer', prompt: `Review ${T}/spec.yaml` } })).permissionDecisionReason, /No current execute receipt/);
+  assert.equal(hook(c, 'pre-agent', { tool_input: { subagent_type: 'writer', model: 'sonnet', prompt: `Make ${T}/spec.yaml` } }).out, '');
+  assert.match(deny(hook(c, 'pre-agent', { tool_input: { subagent_type: 'reviewer', model: 'fable', prompt: `Review ${T}/spec.yaml` } })).permissionDecisionReason, /No current execute receipt/);
   mkdirSync(join(c, 'docs'));
   writeFileSync(join(c, 'docs/hi.md'), 'hello\n');
   assert.equal(hf(c, ['check', 'execute', '--task', T]).status, 0);
-  assert.equal(hook(c, 'pre-agent', { tool_input: { subagent_type: 'reviewer', prompt: `Review ${T}/spec.yaml` } }).out, '');
+  assert.equal(hook(c, 'pre-agent', { tool_input: { subagent_type: 'reviewer', model: 'fable', prompt: `Review ${T}/spec.yaml` } }).out, '');
   writeFileSync(join(c, 'docs/hi.md'), 'changed after the check\n');
-  assert.match(deny(hook(c, 'pre-agent', { tool_input: { subagent_type: 'reviewer', prompt: `Review ${T}/spec.yaml` } })).permissionDecisionReason, /differs from what check execute passed/);
+  assert.match(deny(hook(c, 'pre-agent', { tool_input: { subagent_type: 'reviewer', model: 'fable', prompt: `Review ${T}/spec.yaml` } })).permissionDecisionReason, /differs from what check execute passed/);
+});
+
+test('PreToolUse on Agent: each role runs on its model from hero-factory.yaml, and the human can change it', () => {
+  const { c } = booted({ checks: true });
+  const reason = (r: { out: string }) => JSON.parse(r.out).hookSpecificOutput.permissionDecisionReason;
+  assert.match(reason(hook(c, 'pre-agent', { tool_input: { subagent_type: 'researcher', prompt: 'find out' } })), /Pass the researcher's model on the call: model: "sonnet"/);
+  assert.equal(hook(c, 'pre-agent', { tool_input: { subagent_type: 'researcher', model: 'sonnet', prompt: 'find out' } }).out, '');
+  assert.match(reason(hook(c, 'pre-agent', { tool_input: { subagent_type: 'reviewer', model: 'opus', prompt: 'review missions/h1/work/t/spec.yaml' } })), /A reviewer runs on "fable" here, not "opus"/);
+  writeFileSync(join(c, 'hero-factory.yaml'), 'schema: settings/1\nmodels:\n  researcher: haiku\n');
+  assert.equal(hook(c, 'pre-agent', { tool_input: { subagent_type: 'researcher', model: 'claude-haiku-5-5', prompt: 'find out' } }).out, '');
+});
+
+test('PreToolUse on Agent: a receipt checked with --base (a stacked branch) is judged against that base', () => {
+  const { c } = booted({ checks: true });
+  const T = 'missions/h1/work/t2';
+  mkdirSync(join(c, T), { recursive: true });
+  hf(c, ['put', `${T}/spec.yaml`, JSON.stringify({ schema: 'spec/1', goal: 'Piece 2 of the docs.', outputs: ['docs/two.md'], references: [], instructions: 'x', acceptance: ['Page two exists.'], checks: [] })]);
+  assert.equal(hf(c, ['check', 'spec', '--task', T]).status, 0);
+  git(c, 'switch', '-q', '-c', 'piece-1');
+  mkdirSync(join(c, 'docs'), { recursive: true });
+  writeFileSync(join(c, 'docs/one.md'), 'one\n');
+  git(c, 'add', 'docs/one.md');
+  git(c, 'commit', '-q', '-m', 'piece 1');
+  git(c, 'switch', '-q', '-c', 'piece-2');
+  writeFileSync(join(c, 'docs/two.md'), 'two\n');
+  assert.equal(hf(c, ['check', 'execute', '--task', T, '--base', 'piece-1']).status, 0);
+  assert.match(readFileSync(join(c, T, 'receipts/execute.yaml'), 'utf8'), /base: piece-1/);
+  assert.equal(hook(c, 'pre-agent', { tool_input: { subagent_type: 'reviewer', model: 'fable', prompt: `Review ${T}/spec.yaml` } }).out, '');
 });
 
 test('SessionEnd flushes the open session; with none open it is silent', () => {
@@ -103,6 +155,7 @@ test('install: copies the kit, merges settings, keeps the repo\'s AGENTS.md and 
   const r = hf(app, ['install', app]);
   assert.equal(r.status, 0, r.err);
   for (const p of ['tools/hero-factory.ts', 'tools/hero-factory/cli.ts', 'checks/pr/secrets.ts', '.claude/skills/hero/SKILL.md', '.claude/agents/reviewer.md', 'playbooks/change.md', '.githooks/pre-push', '.github/workflows/hero-factory.yml', 'kit.yaml', 'HERO-FACTORY.md']) assert.ok(existsSync(join(app, p)), p);
+  assert.match(readFileSync(join(app, 'hero-factory.yaml'), 'utf8'), /reviewer: fable/, 'the settings file is written once, with the role models');
   assert.ok(!existsSync(join(app, 'tools/hero-factory/node_modules')));
   assert.ok(!existsSync(join(app, 'tests')) && !existsSync(join(app, 'missions')));
   assert.match(readFileSync(join(app, 'AGENTS.md'), 'utf8'), /^# Our agents file\n[\s\S]*follow HERO-FACTORY\.md/);
@@ -127,10 +180,12 @@ test('update: kit files from upstream on a branch; checks/local and merged setti
   cpSync(KIT, up, { recursive: true, filter: (s) => !/node_modules|[\\/]\.git([\\/]|$)|[\\/]dist([\\/]|$)/.test(s) });
   writeFileSync(join(up, 'kit.yaml'), readFileSync(join(up, 'kit.yaml'), 'utf8').replace(/^version: .*$/m, 'version: 0.2.0'));
   writeFileSync(join(up, 'checks/pr/file-size.ts'), readFileSync(join(up, 'checks/pr/file-size.ts'), 'utf8') + '// v0.2.0\n');
-  git(up, 'init', '-q', '-b', 'main');
+  // the upstream is SHA-256 (as this repo is) and the app SHA-1 (as most are): a fetch between them fails
+  git(up, 'init', '-q', '--object-format=sha256', '-b', 'main');
   git(up, 'add', '-A');
   git(up, '-c', 'user.name=u', '-c', 'user.email=u@example.invalid', 'commit', '-q', '-m', 'kit 0.2.0');
   const app = appRepo();
+  assert.equal(git(app, 'rev-parse', '--show-object-format'), 'sha1');
   hf(app, ['install', app]);
   git(app, 'add', '-A');
   git(app, 'commit', '-q', '-m', 'install kit');
@@ -158,7 +213,7 @@ test('install --skill: a repo with its own hero skill keeps it; the kit\'s skill
   assert.match(refused.err, /--skill hero-factory/);
   const r = hf(app, ['install', app, '--skill', 'hero-factory']);
   assert.equal(r.status, 0, r.err);
-  assert.match(r.out, /hero-factory init/);
+  assert.match(r.out, /hero-factory new <id>/);
   assert.equal(readFileSync(join(app, '.claude/skills/hero/SKILL.md'), 'utf8'), '---\nname: hero\ndescription: our own hero skill\n---\n');
   const sk = readFileSync(join(app, '.claude/skills/hero-factory/SKILL.md'), 'utf8');
   assert.match(sk, /^name: hero-factory$/m);
@@ -218,3 +273,50 @@ function sh_(cwd: string, args: string[]) {
   const cp = process.getBuiltinModule('node:child_process') as typeof import('node:child_process');
   return cp.spawnSync(process.execPath, args, { cwd, encoding: 'utf8' });
 }
+
+test("Two clones: after a take-over, the old session's Stop hook cannot rebuild its folder over the new session's writes", () => {
+  const { clones, origin } = world(2);
+  const [a, b] = clones;
+  assert.equal(hf(a, ['new', 'h1', 'mission', '--done-when', 'done']).status, 0);
+  assert.equal(hf(a, ['boot', 'h1', '--request', 'first']).status, 0);
+  hook(a, 'prompt', { prompt: 'first' });
+  assert.equal(hf(a, ['turn', 'h1', '--asked', 'first', '--did', 'x', '--next', 'y']).status, 0);
+  // B takes over and records a turn
+  assert.equal(hf(b, ['boot', 'h1', '--request', 'second', '--take-over']).status, 0);
+  assert.equal(hf(b, ['turn', 'h1', '--asked', 'second', '--did', 'x', '--next', 'y']).status, 0);
+  // A's stale session ends its turn: the reply must not be pushed over B's records
+  hook(a, 'stop', { last_assistant_message: 'A stale reply.' });
+  const files = git(origin, 'ls-tree', '--name-only', 'heroes:missions/h1/journal/');
+  assert.match(files, /S-0002\.yaml/, "B's journal is still on the branch");
+  assert.match(git(origin, 'show', 'heroes:missions/h1/lease.yaml'), /session: S-0002/, 'the lease is still B\'s');
+  // a stale turn is refused too, and B can go on
+  assert.notEqual(hf(a, ['turn', 'h1', '--asked', 'more', '--did', 'x', '--next', 'y']).status, 0);
+  assert.equal(hf(b, ['turn', 'h1', '--asked', 'third', '--did', 'x', '--next', 'y']).status, 0);
+});
+
+test('Hero records are scrubbed of secrets and personal contact data before they are pushed', () => {
+  const { c, origin } = booted();
+  hook(c, 'prompt', { prompt: 'go' });
+  hf(c, ['turn', 'h1', '--asked', 'use key ghp_' + 'a'.repeat(36) + ' and mail me at someone@gmail.com', '--did', 'x', '--next', 'y']); // hero-factory: allow
+  hook(c, 'stop', { last_assistant_message: 'Set AWS key AKIA' + 'B'.repeat(16) + ' and done.' }); // hero-factory: allow
+  const j = git(origin, 'show', 'heroes:missions/h1/journal/S-0001.yaml');
+  assert.doesNotMatch(j, /ghp_a{36}|someone@gmail|AKIAB{16}/);
+  assert.match(j, /<removed-github-token>[\s\S]*<removed-personal-email>[\s\S]*<removed-aws-access-key>/);
+});
+
+test('Booting a second hero in one checkout flushes the first, so its lease is not orphaned', () => {
+  const { c, origin } = booted();
+  assert.equal(hf(c, ['new', 'h2', 'other', '--done-when', 'done']).status, 0);
+  const b = hf(c, ['boot', 'h2', '--request', 'switch']);
+  assert.match(b.out, /Flushed h1's session S-0001 first/);
+  assert.match(git(origin, 'show', 'heroes:missions/h1/journal/S-0001.yaml'), /closed_as: flushed/);
+  assert.match(hf(c, ['list']).out, /h2 \(.*S-0001 holds the lease until/);
+});
+
+test('A request can be answered as declined', () => {
+  const { c } = booted();
+  hf(c, ['ask', 'h1', '--kind', 'request', '--title', 'Merge PR 3', '--context', 'ready']);
+  const r = hf(c, ['answer', 'h1', 'R-001', '--answer', 'declined', '--words', 'no, not yet']);
+  assert.match(r.out, /R-001 marked declined/);
+  assert.match(readFileSync(join(c, 'missions/h1/inbox/R-001.yaml'), 'utf8'), /answer: declined/);
+});

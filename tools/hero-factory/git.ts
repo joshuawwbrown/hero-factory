@@ -1,7 +1,8 @@
 // Git plumbing. A hero's folder lives in the working tree under missions/<id>/ (ignored on every
 // code branch) and is mirrored to the `heroes` branch by building commits with a private index,
 // so recording a turn never touches the branch or index the session is working on.
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync, mkdtempSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync, mkdtempSync } from 'node:fs';
+import { redact } from './secrets.ts';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -111,13 +112,17 @@ export interface CommitResult {
 /**
  * Commit the working-tree folder missions/<id> onto the heroes branch (other heroes' folders are kept
  * as they are on the branch) and push it. A rejected push is retried on top of the new tip.
+ * `guard` sees each tip before anything is built on it, and throws to refuse (a session that no
+ * longer holds the lease must not rebuild its stale folder over another session's writes).
  */
-export function commitHero(root: string, id: string, message: string): CommitResult {
+export function commitHero(root: string, id: string, message: string, guard?: (tip: string) => void): CommitResult {
   let problem: string | null = null;
   for (let attempt = 0; attempt < 4; attempt++) {
     const fetchProblem = attempt === 0 ? null : fetchHeroes(root);
     if (fetchProblem && fetchProblem !== 'offline') problem = fetchProblem;
     const parent = heroesTip(root);
+    if (parent && guard) guard(parent);
+    if (attempt === 0) scrubFolder(join(root, 'missions', id));
     const { tree, sub } = withIndex((env) => {
       if (parent) gitOk(root, ['read-tree', parent], env);
       else gitOk(root, ['read-tree', '--empty'], env);
@@ -225,4 +230,44 @@ export function originSlug(root: string): string | null {
   if (r.status !== 0) return null;
   const m = r.stdout.trim().replace(/\.git$/, '').match(/[:/]([^/:]+)\/([^/]+)$/);
   return m ? `${m[1]}/${m[2]}` : null;
+}
+
+/** Turn on the kit's git hooks (core.hooksPath = .githooks) in this clone, unless something else
+ *  already set a hooks path. Boot and new call this, so a fresh clone is guarded without init. */
+export function ensureHooks(root: string, o: { evenWithoutDir?: boolean } = {}): { on: boolean; message: string | null } {
+  const current = git(root, ['config', '--get', 'core.hooksPath']).stdout.trim();
+  if (current === '.githooks') return { on: true, message: null };
+  if (current) return { on: false, message: `core.hooksPath is ${current}, not .githooks: the kit's pre-commit and pre-push hooks are not running here. Call .githooks/pre-commit and .githooks/pre-push from your own hooks.` };
+  if (!o.evenWithoutDir && !existsSync(join(root, '.githooks'))) return { on: false, message: null };
+  // hooks already in .git/hooks stop running once core.hooksPath points elsewhere: say so
+  const gitHooks = join(gitOk(root, ['rev-parse', '--git-common-dir']).trim(), 'hooks');
+  const own = existsSync(join(root, gitHooks)) || existsSync(gitHooks) ? readdirSync(existsSync(gitHooks) ? gitHooks : join(root, gitHooks)).filter((f) => !f.endsWith('.sample')) : [];
+  git(root, ['config', 'core.hooksPath', '.githooks']);
+  return { on: true, message: `Turned on the git hooks for this clone (core.hooksPath = .githooks).${own.length ? ` Your own hooks in .git/hooks (${own.join(', ')}) no longer run: call them from .githooks/ if you need them.` : ''}` };
+}
+
+/** Scrub secrets and personal contact data from a hero's records before they are committed. */
+export function scrubFolder(dir: string): string[] {
+  const found: string[] = [];
+  if (!existsSync(dir)) return found;
+  for (const e of readdirSync(dir, { withFileTypes: true, recursive: true })) {
+    if (!e.isFile() || !/\.(ya?ml|md|txt|json)$/.test(e.name)) continue;
+    const p = join(e.parentPath, e.name);
+    const before = readFileSync(p, 'utf8');
+    // lines marked "hero-factory: allow" are kept as they are
+    const parts = before.split(/(\n)/);
+    let changed = false;
+    const out = parts.map((l) => {
+      if (l === '\n' || l.includes('hero-factory: allow')) return l;
+      const r = redact(l);
+      if (r.found.length) ((changed = true), found.push(...r.found));
+      return r.text;
+    });
+    // a private key spans lines: catch it on the whole text too
+    let text = out.join('');
+    const whole = redact(text);
+    if (whole.found.length) ((changed = true), found.push(...whole.found), (text = whole.text));
+    if (changed) writeFileSync(p, text);
+  }
+  return found;
 }

@@ -1,7 +1,8 @@
 // The hero's own commands: new, boot, turn, ask, answer, decide, put, flush, list.
+import { readSettings } from './settings.ts';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync, cpSync } from 'node:fs';
 import { join, resolve, relative } from 'node:path';
-import { readRecord, tryRead, writeRecord, type Rec } from './records.ts';
+import { readRecord, tryRead, writeRecord, type Rec, parseYaml } from './records.ts';
 import { HERO_ID } from './schemas.ts';
 import { clock, isDir, now, pad, skillName, UserError } from './util.ts';
 import * as g from './git.ts';
@@ -162,6 +163,8 @@ export function cmdBoot(root: string, id: string, request: string, opts: { takeO
   const fp = g.fetchHeroes(root);
   if (fp && fp !== 'offline') unreachable.push(`git fetch ${g.HEROES()}: ${fp}`);
   const notes: string[] = [];
+  const hooks = g.ensureHooks(root);
+  if (hooks.message) notes.push(hooks.message);
   const l = readLocal(root);
   const tip = g.heroesTip(root);
   const remoteTree = g.commitTree(root, tip, id);
@@ -188,6 +191,12 @@ export function cmdBoot(root: string, id: string, request: string, opts: { takeO
   const mine = l.session?.hero === id && lease?.session === l.session.id && !lease?.released;
   if (leaseLive(lease) && !mine && !opts.takeOver) {
     return briefing(root, id, { mode: 'READ-ONLY', reason: `${lease!.session} holds the lease until ${lease!.expires}. Do not write; tell the human, or wait for it to expire.`, unreachable, notes });
+  }
+  // one open session per checkout: booting another hero flushes the one this checkout holds
+  if (l.session && l.session.hero !== id && ourSession(root, l.session.hero)) {
+    const other = l.session;
+    cmdFlush(root, other.hero);
+    notes.push(`Flushed ${other.hero}'s session ${other.id} first: a checkout runs one hero at a time.`);
   }
   const fixed = repair(root, id);
   if (fixed.length) notes.push(`Repaired: ${fixed.join(', ')}`);
@@ -242,6 +251,8 @@ function briefing(root: string, id: string, o: { mode: 'WRITING' | 'READ-ONLY'; 
   if (o.mode === 'READ-ONLY') out.push('', `**READ-ONLY: ${o.reason}**`);
   out.push('', `**Mission:** ${hero.mission}`, `**Done when:** ${hero.done_when ?? '(not agreed yet: see Q-001)'}`, `**Status:** ${hero.status}`);
   if (hero.repos?.length) out.push(`**Repos:** ${hero.repos.join(', ')}`);
+  const m = readSettings(root).models;
+  out.push(`**Models** (hero-factory.yaml): you, the hero, on ${m.hero}; pass model "${m.researcher}" to researcher, "${m.writer}" to writer, "${m.fixer}" to writer in the fix stage, "${m.reviewer}" to reviewer. If you aren't on ${m.hero}, tell the human.`);
   const brief = existsSync(join(dir, 'brief.md')) ? readFileSync(join(dir, 'brief.md'), 'utf8').trim() : '';
   if (brief) out.push('', '## Brief', '', brief.replace(/^# .*\n+/, ''));
   const steps = plan.steps as Rec[];
@@ -292,6 +303,8 @@ function briefing(root: string, id: string, o: { mode: 'WRITING' | 'READ-ONLY'; 
   if (last) {
     out.push('', `## Last session: ${last.id} (${last.closed_as ?? 'open'}), its last turns`);
     for (const t of last.turns.slice(-3)) out.push(`- turn ${t.n} (${t.at}): asked "${t.asked}"; did ${t.did.join('; ')}; next: ${t.next}`);
+    const said = [...last.turns].reverse().find((t: Rec) => t.replied);
+    if (said) out.push('', `Its last reply to the human (turn ${said.n}):`, '', ...String(said.replied).split('\n').map((l: string) => `> ${l}`));
   }
   const findings = tryRead(join(dir, 'findings.yaml'), 'findings/1');
   if (findings?.items?.length) {
@@ -336,22 +349,23 @@ export function cmdTurn(root: string, id: string, t: { asked: string; did: strin
   return `${sid} turn ${n} recorded. ${res}`;
 }
 
+/** Refuses (throws) when the lease on this tip of the heroes branch names another session. */
+function leaseGuard(root: string, id: string, sid: string | undefined) {
+  return (tip: string) => {
+    if (!sid) return;
+    const r = g.git(root, ['show', `${tip}:missions/${id}/lease.yaml`]);
+    if (r.status !== 0) return; // a new hero: no lease on the branch yet
+    if (!new RegExp(`^session: ${sid}$`, 'm').test(r.stdout)) {
+      throw new UserError(`another session wrote ${id} on ${g.HEROES()} and holds its lease. This turn is saved in the working tree only. Stop writing; run node tools/hero-factory.ts boot ${id} to see the current state.`);
+    }
+  };
+}
+
 /** Commit and push the hero folder, refusing to overwrite another session's writes. */
 function commitTurn(root: string, id: string, message: string): string {
   const fp = g.fetchHeroes(root);
   const l = readLocal(root);
-  const tip = g.heroesTip(root);
-  const remote = g.commitTree(root, tip, id);
-  const synced = l.synced?.[id] ?? null;
-  if (remote && synced && remote !== synced) {
-    // the branch moved under us: is the lease still ours there?
-    const theirs = g.git(root, ['show', `${tip}:missions/${id}/lease.yaml`]).stdout;
-    const sid = l.session?.id;
-    if (sid && !theirs.includes(`session: ${sid}`)) {
-      throw new UserError(`another session wrote ${id} on ${g.HEROES()} and holds its lease. This turn is saved in the working tree only. Stop writing; run node tools/hero-factory.ts boot ${id} to see the current state.`);
-    }
-  }
-  const c = g.commitHero(root, id, message);
+  const c = g.commitHero(root, id, message, leaseGuard(root, id, l.session?.id));
   const l2 = readLocal(root);
   (l2.synced ??= {})[id] = c.tree;
   writeLocal(root, l2);
@@ -403,10 +417,10 @@ export function cmdAnswer(root: string, id: string, qid: string, o: { answer?: s
     return `${qid} withdrawn.`;
   }
   let answer = o.answer;
-  if (q.kind === 'request') answer = 'done';
+  if (q.kind === 'request') answer = o.answer === 'declined' ? 'declined' : 'done';
   else if (!answer || !q.options.some((x: Rec) => x.id === answer)) throw new UserError(`--answer must be one of ${q.options.map((x: Rec) => x.id).join(', ')}`);
   writeRecord(p, { ...q, state: 'answered', answer, words: o.words, answered_in: source });
-  if (q.kind === 'request') return `${qid} marked done.`;
+  if (q.kind === 'request') return `${qid} marked ${answer}.`;
   const chosen = q.options.find((x: Rec) => x.id === answer);
   const did = nextId(join(dir, 'decisions'), 'D', 3);
   writeRecord(join(dir, 'decisions', `${did}.yaml`), { schema: 'decision/1', id: did, title: `${q.title} ${chosen.text}`, words: o.words, source, from: qid, at: now() });
@@ -496,10 +510,39 @@ export function cmdList(root: string): string {
       const txt = g.git(root, ['show', `${tip}:missions/${id}/hero.yaml`]).stdout;
       status = (txt.match(/^status: (\w+)/m) ?? [])[1] ?? '';
     }
-    return `- ${id}${status ? ` (${status})` : ''}`;
+    // who holds the lease, from the branch (or the local copy)
+    const lt = tip ? g.git(root, ['show', `${tip}:missions/${id}/lease.yaml`]).stdout : '';
+    const lease = lt ? (parseYaml(lt) as Rec) : tryRead(join(heroDir(root, id), 'lease.yaml'), 'lease/1');
+    const held = lease && leaseLive(lease) ? `; ${lease.session} holds the lease until ${lease.expires}` : '';
+    return `- ${id}${status ? ` (${status}${held})` : held ? ` (${held.slice(2)})` : ''}`;
   });
   if (fp && fp !== 'offline') lines.push(`(could not fetch ${g.HEROES()}: ${fp})`);
   return lines.join('\n');
+}
+
+/** Save the hero's reply to the human on the session's latest turn, and push it. The Stop hook
+ *  calls this, so what the hero said in chat is in the record, not only in the transcript. */
+export function recordReply(root: string, id: string, sid: string, text: string): boolean {
+  const p = join(heroDir(root, id), 'journal', `${sid}.yaml`);
+  const s = tryRead(p, 'session/1');
+  if (!s?.turns.length || !text.trim()) return false;
+  const t = s.turns[s.turns.length - 1];
+  const reply = text.trim().length > 6000 ? text.trim().slice(0, 6000) + ' …' : text.trim();
+  if (t.replied === reply) return false;
+  t.replied = reply;
+  writeRecord(p, s);
+  g.fetchHeroes(root);
+  let c: g.CommitResult;
+  try {
+    c = g.commitHero(root, id, `hero ${id}: ${sid} turn ${t.n} reply`, leaseGuard(root, id, sid));
+  } catch (e) {
+    if (e instanceof UserError) return false; // another session holds the lease: keep the reply local
+    throw e;
+  }
+  const l = readLocal(root);
+  (l.synced ??= {})[id] = c.tree;
+  writeLocal(root, l);
+  return true;
 }
 
 export function lastTurnAt(root: string, id: string, sid: string): string | null {

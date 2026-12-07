@@ -1,0 +1,15 @@
+schema: spec/1
+goal: Fix the port in docs/setup.md step 4 so it matches the server default (8080).
+outputs:
+  - docs/setup.md
+references:
+  - server.js
+  - docs/setup.md
+instructions: "Change step 4 from http://localhost:3000/notes to http://localhost:8080/notes. server.js uses PORT from the environment, defaulting to 8080. Change nothing else in the file: the port-in-use note is a separate change."
+acceptance:
+  - "Step 4 reads: Open http://localhost:8080/notes."
+  - Steps 1 to 3 are byte-for-byte unchanged.
+  - No mention of port 3000 remains in docs/setup.md.
+checks:
+  - grep -q "localhost:8080/notes" docs/setup.md
+  - "! grep -q 3000 docs/setup.md"

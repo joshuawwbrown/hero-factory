@@ -85,7 +85,7 @@ test('two heroes from two checkouts keep each other\'s folders', () => {
   const ls = git(origin, 'ls-tree', '--name-only', 'heroes', 'missions/');
   assert.deepEqual(ls.split('\n').sort(), ['missions/one', 'missions/two']);
   const list = hf(a, ['list']);
-  assert.match(list.out, /- one \(active\)\n- two \(active\)/);
+  assert.match(list.out, /- one \(active; S-0001 holds the lease until [^)]+\)\n- two \(active; S-0001 holds the lease until [^)]+\)/);
 });
 
 test('list shows hero folders only, not files such as missions/README.md on heroes', () => {
@@ -106,7 +106,7 @@ test('list shows hero folders only, not files such as missions/README.md on hero
   assert.equal(r.status, 0, r.stderr);
   const out = hf(a, ['list']).out;
   assert.doesNotMatch(out, /README/);
-  assert.match(out, /- one \(active\)/);
+  assert.match(out, /- one \(active; S-0001 holds the lease/);
 });
 
 test('a fresh clone restores the hero folder from the heroes branch on boot', () => {

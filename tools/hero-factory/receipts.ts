@@ -57,8 +57,10 @@ export interface Status {
 }
 
 /** Is this stage's receipt current? (Used by the briefing and the Agent hook.) */
-export function receiptStatus(root: string, wd: string, stage: string, base = mergeBase(root)): Status {
+export function receiptStatus(root: string, wd: string, stage: string, baseArg?: string): Status {
   const r = readReceipts(wd)[stage];
+  // a receipt checked with --base (a branch stacked on another) is compared against that base
+  const base = baseArg ?? (r?.base ? mergeBase(root, r.base) : mergeBase(root));
   if (!r) return { current: false, why: `no ${stage} receipt: run node tools/hero-factory.ts check ${stage} --task ${rel(root, wd)}` };
   const spec = specSha(wd);
   switch (stage) {

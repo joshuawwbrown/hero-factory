@@ -1,0 +1,36 @@
+schema: session/1
+id: S-0001
+hero: release-docs
+started: 2026-12-07T06:29:55+00:00
+request: ok so nick starts on monday and he's going to set up tinynote from our docs, which are kind of a mess. setup guide still says port 3000 but the server's been on 8080 forever, and if 8080 is taken it just dies and theres nothing in the docs about that. also the api doc doesn't have /export at all and thats the thing he actually needs for the migration. can you get a hero going on this and make a plan? split it so i can say yes to each piece separately. dont change any files yet, i want to see the plan first
+ended: 2026-12-07T06:30:36+00:00
+closed_as: flushed
+turns:
+  - n: 1
+    at: 2026-12-07T06:30:29+00:00
+    asked: start a hero for the docs fixes, plan split into separately approvable pieces, no file changes yet
+    did:
+      - created mission release-docs and booted S-0001
+      - read docs/setup.md, docs/api.md and server.js to confirm the 8080 default, the EADDRINUSE exit and the /export handler
+      - wrote a 3-step plan and filed Q-002, Q-003, Q-004, one approval per piece
+    links:
+      - missions/release-docs/plan.yaml
+    next: human answers Q-001 and approves or rejects Q-002 to Q-004; no file changes until then
+    replied: |-
+      I've started the hero **release-docs** and written the plan. Nothing in the repo has changed: the plan lives only in the mission folder, which git ignores here.
+
+      I checked `server.js` before writing it. The default port is 8080. When 8080 is taken, the server prints `port 8080 is in use: set PORT to another port` and exits. `GET /export` exists but isn't in the docs.
+
+      **Q-001: what "done" means.** My proposal: someone new can follow `docs/setup.md` and `docs/api.md` with no other help, get tinynote running (on 8080, or on another port via `PORT` if 8080 is taken), and pull a full export from `GET /export`. Each change goes in through its own PR. Is that right, or do you want something different?
+
+      **The plan.** Each piece is a separate PR and needs your yes before I start it:
+
+      - **Q-002, piece 1: port in setup.md.** Step 4 changes from `localhost:3000/notes` to `localhost:8080/notes`. It's a one-line change.
+      - **Q-003, piece 2: what to do if 8080 is taken.** This adds a short note to `setup.md` with the exact error message and the fix: `PORT=8081 npm start`, then open that port. It edits the same file as piece 1, so it goes in after piece 1.
+      - **Q-004, piece 3: document `/export` in api.md.** It returns a `notes.md` download with one line per note, written as `- text (timestamp)`.
+
+      **Something to know before Nick's migration:** the export leaves out note ids, and a note that contains a line break breaks the one-line-per-note format. If the migration needs ids, or you have multi-line notes, the export may not be enough for it. For Q-004 you can choose:
+      - **(a)** document it as it is and state those limits plainly (my recommendation), or
+      - **(b)** do (a), and also open a separate question on whether the export is good enough for the migration.
+
+      You can answer each one separately, for example: "Q-001 yes, Q-002 yes, Q-003 yes, Q-004 b".

@@ -1,14 +1,14 @@
 // pr (housekeeping): the public page tells the truth. For README.md, llms.txt and docs/*.md:
 // every command shown exists, images have alt text, relative links and anchors resolve, and no
-// banned claim words, franchise names or unreleased product names appear.
+// claim words appear, nor any name listed in hero-factory.yaml page_avoid.
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { ctx, emit, finding, readText, readRecord, type Finding } from '../_lib/lib.ts';
+import { ctx, emit, finding, readText, type Finding } from '../_lib/lib.ts';
 import { COMMANDS } from '../../tools/hero-factory/cli.ts';
+import { readSettings } from '../../tools/hero-factory/settings.ts';
 
 const ID = 'pr/page';
 const BANNED = ['blazing', 'revolutionary', '10x', 'production-ready', 'guaranteed', 'game-changing', 'world-class', 'best-in-class'];
-const FRANCHISE = ['lego', 'bionicle', 'dungeons & dragons', 'dungeons and dragons', 'warhammer', 'zelda', 'super mario', 'pokemon', 'pokémon', 'final fantasy', 'power rangers', 'zordon', 'marvel', 'avengers', 'minecraft', 'world of warcraft', 'dragon quest', 'hero forge', 'heroforge'];
 const c = ctx();
 const out: Finding[] = [];
 const pages = c.paths.filter((p) => /^(README\.md|llms\.txt|AGENTS\.md|docs\/.+\.md)$/.test(p) && existsSync(join(c.root, p)));
@@ -25,8 +25,8 @@ if (existsSync(skill)) {
     phrases.push(new RegExp(`^${re}$`));
   }
 }
-let noRunAnyApp = true;
-if (existsSync(join(c.root, 'kit.yaml'))) noRunAnyApp = readRecord(join(c.root, 'kit.yaml'), 'kit/1').page_rules?.no_run_any_app !== false;
+// names this repo keeps off its public page (other projects, unreleased products)
+const avoid = readSettings(c.root).page_avoid.map((x) => x.toLowerCase());
 const slug = (s: string) => s.toLowerCase().replace(/<[^>]+>/g, '').replace(/[^\w\- ]/g, '').trim().replace(/ /g, '-');
 
 for (const p of pages) {
@@ -43,8 +43,7 @@ for (const p of pages) {
     const low = l.toLowerCase();
     if (!l.includes('hero-factory: allow')) {
       for (const w of BANNED) if (new RegExp(`(^|[^\\w-])${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^\\w-]|$)`, 'i').test(l)) out.push(finding(ID, 'claim-word', `"${w}" is a claim, not a description`, 'fail', p, n));
-      for (const w of FRANCHISE) if (new RegExp(`\\b${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(low)) out.push(finding(ID, 'franchise-name', `"${w}": the art and text stay generic`, 'fail', p, n));
-      if (noRunAnyApp && /run any app/i.test(l)) out.push(finding(ID, 'unreleased-name', 'not mentioned until kit.yaml page_rules.no_run_any_app is false', 'fail', p, n));
+      for (const w of avoid) if (new RegExp(`\\b${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(low)) out.push(finding(ID, 'avoided-name', `"${w}" is in hero-factory.yaml page_avoid`, 'fail', p, n));
     }
     if (inCode) {
       const chat = l.trim().replace(/^[>$]\s*/, '');

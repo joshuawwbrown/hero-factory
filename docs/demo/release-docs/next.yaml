@@ -1,0 +1,6 @@
+schema: next/1
+items:
+  - text: Review branches docs/setup-port, docs/setup-port-in-use (stacked on it) and docs/api-export tonight; say which PRs to open
+    who: human
+  - text: "Read the piece 4 write-up (work/export-migration/writeup.md): what does the migration read, and does it need ids?"
+    who: human

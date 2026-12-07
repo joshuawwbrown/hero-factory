@@ -1,7 +1,0 @@
-schema: hero/1
-id: demo
-mission: Rewrite the setup guide so a new user gets a running install without help.
-done_when: A new user follows docs/setup.md from a fresh clone to a running tinynote without asking anyone.
-status: active
-started: 2026-12-06T19:21:35+00:00
-repos: []

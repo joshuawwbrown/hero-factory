@@ -1,0 +1,7 @@
+schema: decision/1
+id: D-006
+title: "Add piece 4 (export vs the migration): write it up only, do not build it"
+words: good catch on the export, add that as a 4th piece but just write it up for now, dont build it.
+source: S-0002 turn 1
+from: null
+at: 2026-12-07T06:31:07+00:00

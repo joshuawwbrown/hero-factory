@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { world, hf, git } from './helpers.ts';
 
@@ -88,11 +88,20 @@ test('the page: unknown commands, missing alt text, broken links and claims fail
   assert.match(r.out, /README\.md:10 \[claim-word\] "revolutionary"/);
 });
 
+test('kit-paths: the install itself passes (kit.yaml arrives in the same change)', () => {
+  const c = repo();
+  file(c, 'kit.yaml', 'schema: kit/1\nupstream: https://github.com/example/hero-factory\nversion: 0.1.0\nkit_paths: [checks/, tools/]\n');
+  file(c, 'tools/hero-factory.ts', '// the CLI\n');
+  const r = hf(c, ['check', 'pr']);
+  assert.doesNotMatch(r.out, /kit-path-changed/);
+});
+
 test('kit-paths: a kit file changed in a user repo fails; checks/local does not', () => {
   const c = repo();
   file(c, 'kit.yaml', 'schema: kit/1\nupstream: https://github.com/example/hero-factory\nversion: 0.1.0\nkit_paths: [checks/, tools/]\n');
   git(c, 'add', 'kit.yaml');
   git(c, 'commit', '-q', '-m', 'kit');
+  git(c, 'push', '-q', 'origin', 'HEAD:main'); // the kit was installed earlier
   file(c, 'checks/pr/file-size.ts', '// weakened\n');
   file(c, 'checks/local/pr/mine.sh', 'exit 0\n');
   const r = hf(c, ['check', 'pr']);
@@ -149,6 +158,51 @@ test('review: quotes must be in the diff; fix: every finding answered', () => {
   assert.match(fx.out, /\[decline-without-reason\]/);
 });
 
+function reviewedMissingCase(c: string) {
+  heroWithTask(c, SPEC);
+  file(c, 'docs/hello.md', 'hello, open the page\n');
+  assert.equal(hf(c, ['check', 'execute', '--task', TASK]).status, 0);
+  hf(c, ['put', `${TASK}/review.yaml`, JSON.stringify({ schema: 'review/1', verdict: 'changes', findings: [{ class: 'missing-case', quote: 'open the page', why: 'no port case', test: 'names it' }] })]);
+  const rv = hf(c, ['check', 'review', '--task', TASK]);
+  assert.equal(rv.status, 0, rv.out + rv.err);
+  hf(c, ['put', `${TASK}/fix.yaml`, JSON.stringify({ schema: 'fix/1', responses: [{ finding: 1, action: 'fixed' }] })]);
+}
+
+test('fix: a missing-case anchor that is kept after the change moved gives no warning', () => {
+  const c = repo();
+  reviewedMissingCase(c);
+  file(c, 'docs/hello.md', 'hello, open the page (or the port you set)\n');
+  const fx = hf(c, ['check', 'fix', '--task', TASK]);
+  assert.equal(fx.status, 0, fx.out + fx.err);
+  assert.doesNotMatch(fx.out, /quote-still-present|unchanged-since-review/);
+});
+
+test('fix: a missing-case finding marked fixed with the change unmoved warns', () => {
+  const c = repo();
+  reviewedMissingCase(c);
+  const fx = hf(c, ['check', 'fix', '--task', TASK]);
+  assert.match(fx.out, /WARN\s+fix\/fix-response .* \[unchanged-since-review\] finding 1/);
+  assert.doesNotMatch(fx.out, /quote-still-present/);
+});
+
+test('fix: a missing-case finding with no review receipt falls back to the quote rule', () => {
+  const c = repo();
+  reviewedMissingCase(c);
+  rmSync(join(c, TASK, 'receipts/review.yaml'));
+  const fx = hf(c, ['check', 'fix', '--task', TASK]);
+  assert.match(fx.out, /WARN\s+fix\/fix-response .* \[quote-still-present\] finding 1/);
+  assert.doesNotMatch(fx.out, /unchanged-since-review/);
+});
+
+test('fix: a review receipt for an older review.yaml is treated as absent', () => {
+  const c = repo();
+  reviewedMissingCase(c);
+  hf(c, ['put', `${TASK}/review.yaml`, JSON.stringify({ schema: 'review/1', verdict: 'changes', findings: [{ class: 'missing-case', quote: 'open the page', why: 'no port case, again', test: 'names it' }] })]);
+  const fx = hf(c, ['check', 'fix', '--task', TASK]);
+  assert.match(fx.out, /WARN\s+fix\/fix-response .* \[quote-still-present\] finding 1/);
+  assert.doesNotMatch(fx.out, /unchanged-since-review/);
+});
+
 test('research: a note needs a Sources section with a link', () => {
   const c = repo();
   heroWithTask(c, SPEC);
@@ -162,4 +216,58 @@ test('research: a note needs a Sources section with a link', () => {
   assert.doesNotMatch(r.out, /research\/b\.md/);
   assert.doesNotMatch(r.out, /research\/c\.md/, 'a bare path counts as a source');
   assert.match(r.out, /research\/d\.md \[no-sources\]/);
+});
+
+test('execute: a spec command runs only if hero-factory.yaml allows it, and never through a shell', () => {
+  const c = repo();
+  heroWithTask(c, { ...SPEC, checks: ['! grep -q goodbye docs/hello.md', 'grep -q hello docs/hello.md; touch pwned', 'node -e "1"', 'git diff --output=x HEAD'] });
+  file(c, 'docs/hello.md', 'hello\n');
+  const r = hf(c, ['check', 'execute', '--task', TASK]);
+  assert.equal(r.status, 1);
+  assert.doesNotMatch(r.out, /goodbye/, 'the negated grep passed');
+  assert.match(r.out, /\[spec-command-shell\] "grep -q hello docs\/hello\.md; touch pwned"/);
+  assert.match(r.out, /\[spec-command-not-allowed\] "node -e "1""/);
+  assert.match(r.out, /\[spec-command-writes\]/);
+  assert.equal(git(c, 'status', '--porcelain', '--', 'pwned'), '', 'nothing ran through a shell');
+  // the human allows node -e in the settings file
+  file(c, 'hero-factory.yaml', 'schema: settings/1\ncommands:\n  - node -e *\n');
+  heroWithTaskSpec(c, { ...SPEC, checks: ['node -e "1"'] });
+  assert.equal(hf(c, ['check', 'execute', '--task', TASK, '--', 'docs/hello.md']).status, 0);
+});
+
+function heroWithTaskSpec(c: string, spec: object) {
+  const r = hf(c, ['put', `${TASK}/spec.yaml`, JSON.stringify(spec)]);
+  assert.equal(r.status, 0, r.err);
+}
+
+test('lint: the commands in hero-factory.yaml run at execute, fix and pr', () => {
+  const c = repo();
+  heroWithTask(c, SPEC);
+  file(c, 'docs/hello.md', 'hello\n');
+  file(c, 'hero-factory.yaml', 'schema: settings/1\nlint:\n  - grep -q hello docs/hello.md\n');
+  assert.equal(hf(c, ['check', 'execute', '--task', TASK, '--', 'docs/hello.md']).status, 0);
+  file(c, 'docs/hello.md', 'bye\n');
+  const r = hf(c, ['check', 'execute', '--task', TASK, '--', 'docs/hello.md']);
+  assert.match(r.out, /execute\/lint \[lint-failed\] "grep -q hello docs\/hello\.md" exited 1/);
+  assert.match(hf(c, ['check', 'pr', '--', 'docs/hello.md']).out, /pr\/lint \[lint-failed\]/);
+});
+
+test('checks_off turns off style checks only; safety checks keep running', () => {
+  const c = repo();
+  file(c, 'notes.tmp', 'scratch\n');
+  file(c, 'src/a.ts', 'const k = "ghp_' + 'a'.repeat(36) + '";\n'); // hero-factory: allow
+  const before = hf(c, ['check', 'pr', '--', 'notes.tmp', 'src/a.ts']).out;
+  assert.match(before, /pr\/scratch-files/);
+  file(c, 'hero-factory.yaml', 'schema: settings/1\nchecks_off: [pr/scratch-files, pr/secrets]\n');
+  const after = hf(c, ['check', 'pr', '--', 'notes.tmp', 'src/a.ts']).out;
+  assert.doesNotMatch(after, /pr\/scratch-files/);
+  assert.match(after, /pr\/secrets src\/a\.ts:1 \[github-token\]/, 'a safety check cannot be turned off');
+});
+
+test('secrets: a password read from a call is code, not a literal', () => {
+  const c = repo();
+  file(c, 'src/db.ts', 'const password = getPassword();\nconst pw = { password: "hunter2hunter2" };\n'); // hero-factory: allow
+  const r = hf(c, ['check', 'pr', '--', 'src/db.ts']);
+  assert.doesNotMatch(r.out, /src\/db\.ts:1 /);
+  assert.match(r.out, /src\/db\.ts:2 \[password-literal\]/);
 });

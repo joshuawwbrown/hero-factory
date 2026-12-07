@@ -16,8 +16,6 @@ kit_paths:
   - .github/workflows/hero-factory.yml
   - kit.yaml
 # Copied by install only into a new template copy, never by update.
-template_paths: [README.md, LICENSE, llms.txt, docs/, missions/demo/]
+template_paths: [README.md, LICENSE, llms.txt, docs/]
 # Merged, not replaced: the kit adds its entries and keeps yours.
 merged_paths: [.claude/settings.json, .gitignore]
-page_rules:
-  no_run_any_app: true

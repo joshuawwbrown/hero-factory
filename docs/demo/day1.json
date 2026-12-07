@@ -1,0 +1,65 @@
+{
+ "title": "Day 1: claude in ~/tinynote, a fresh clone",
+ "entries": [
+  {
+   "kind": "user",
+   "text": "hero new release-docs: ok so nick starts on monday and he's going to set up tinynote from our docs, which are kind of a mess. setup guide still says port 3000 but the server's been on 8080 forever, and if 8080 is taken it just dies and theres nothing in the docs about that. also the api doc doesn't have /export at all and thats the thing he actually needs for the migration. can you get a hero going on this and make a plan? split it so i can say yes to each piece separately. dont change any files yet, i want to see the plan first"
+  },
+  {
+   "kind": "tool",
+   "call": "Skill(hero)",
+   "out": [
+    "Launching skill: hero"
+   ]
+  },
+  {
+   "kind": "tool",
+   "call": "Bash(cat docs/setup.md docs/api.md && grep -n \"PORT\\|8080\\|3000\\|listen\\|export\\|EADDRINUSE\" server.js …)",
+   "out": [
+    "4. Open http://localhost:3000/notes.",
+    "5:const PORT = Number(process.env.PORT) || 8080;",
+    "36:  if (e.code === 'EADDRINUSE') console.error(`port ${PORT} is in use: set PORT to another port`);",
+    "…"
+   ]
+  },
+  {
+   "kind": "tool",
+   "call": "Bash(node tools/hero-factory.ts new release-docs \"Fix the tinynote docs so a new hire (Nick, starting Monday) can set it up …\" --done-when \"Someone new can follow docs/setup.md and docs/api.md as written …\" && node tools/hero-factory.ts boot release-docs …)",
+   "out": [
+    "Created missions/release-docs/ and filed Q-001 (done when).",
+    "Recorded on heroes and pushed.",
+    "# Hero release-docs: WRITING as S-0001",
+    "…",
+    "- Turned on the git hooks for this clone (core.hooksPath = .githooks)."
+   ]
+  },
+  {
+   "kind": "tool",
+   "call": "Bash(node tools/hero-factory.ts put missions/release-docs/plan.yaml '{\"schema\":\"plan/1\",\"steps\":[ … ]}' && node tools/hero-factory.ts put missions/release-docs/next.yaml …)",
+   "out": [
+    "Wrote missions/release-docs/plan.yaml (plan/1).",
+    "Wrote missions/release-docs/next.yaml (next/1)."
+   ]
+  },
+  {
+   "kind": "tool",
+   "call": "Bash(node tools/hero-factory.ts ask release-docs --kind question --title \"Approve piece 1: fix the port in setup.md (3000 to 8080)?\" … --recommended a && …)",
+   "out": [
+    "Filed Q-002: Approve piece 1: fix the port in setup.md (3000 to 8080)?. …",
+    "Filed Q-003: Approve piece 2: add a port-in-use note to setup.md?. …",
+    "Filed Q-004: Approve piece 3: document GET /export in api.md?. …"
+   ]
+  },
+  {
+   "kind": "tool",
+   "call": "Bash(node tools/hero-factory.ts turn release-docs --asked \"start a hero for the docs fixes, plan split into separately approvable pieces, no file changes yet\" …)",
+   "out": [
+    "S-0001 turn 1 recorded. Recorded on heroes and pushed."
+   ]
+  },
+  {
+   "kind": "text",
+   "text": "I've started the hero release-docs and written the plan. Nothing in the repo has changed: the plan lives only in the mission folder, which git ignores here.\n\nI checked server.js before writing it. The default port is 8080. When 8080 is taken, the server prints port 8080 is in use: set PORT to another port and exits. GET /export exists but isn't in the docs.\n\nQ-001: what \"done\" means. My proposal: someone new can follow docs/setup.md and docs/api.md with no other help, get tinynote running (on 8080, or on another port via PORT if 8080 is taken), and pull a full export from GET /export. Each change goes in through its own PR. Is that right, or do you want something different?\n\nThe plan. Each piece is a separate PR and needs your yes before I start it:\n\n- Q-002, piece 1: port in setup.md. Step 4 changes from localhost:3000/notes to localhost:8080/notes. It's a one-line change.\n- Q-003, piece 2: what to do if 8080 is taken. This adds a short note to setup.md with the exact error message and the fix: PORT=8081 npm start, then open that port. It edits the same file as piece 1, so it goes in after piece 1.\n- Q-004, piece 3: document /export in api.md. It returns a notes.md download with one line per note, written as - text (timestamp).\n\nSomething to know before Nick's migration: the export leaves out note ids, and a note that contains a line break breaks the one-line-per-note format. If the migration needs ids, or you have multi-line notes, the export may not be enough for it. For Q-004 you can choose:\n- (a) document it as it is and state those limits plainly (my recommendation), or\n- (b) do (a), and also open a separate question on whether the export is good enough for the migration.\n\nYou can answer each one separately, for example: \"Q-001 yes, Q-002 yes, Q-003 yes, Q-004 b\"."
+  }
+ ]
+}

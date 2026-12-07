@@ -1,0 +1,9 @@
+schema: receipt/1
+stage: review
+input_sha: 9d10ddb5e992c3e61fa5b7fa55a6d2d5dbaee1c5db71cc991ded538ecd366e6a
+output_sha: 07e15a4e702e6d3d7664b78750c65dd627231909b0ac5116b3ef8179cb7b1911
+checks:
+  - check: review/review-shape
+    result: pass
+waived: []
+at: 2026-12-07T06:31:43+00:00
