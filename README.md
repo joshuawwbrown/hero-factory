@@ -1,7 +1,7 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/art/banner-dark.svg">
   <source media="(prefers-color-scheme: light)" srcset="docs/art/banner-light.svg">
-  <img src="docs/art/banner-dark.svg" width="800" alt="Hero Factory: a small pixel-art factory sends out one robot hero with a cape and a sword. He hops over a rock, defeats a little red dragon and walks off; then the factory sends out the next hero.">
+  <img src="docs/art/banner-dark.svg" width="800" alt="Hero Factory: a small pixel-art factory sends out one robot hero with a cape and a sword. He hops over a rock, chops a little red bug with his sword and walks off; then the factory sends out the next hero.">
 </picture>
 
 Hero Factory is a kit for running long pieces of work in Claude Code. Each piece of work gets a

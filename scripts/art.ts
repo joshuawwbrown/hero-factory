@@ -1,5 +1,5 @@
-// Draws the banner: a small factory sends out one robot hero. He hops a rock, defeats a little
-// dragon and walks off; then the factory sends out the next. Pixel art, with the title in a 5x5
+// Draws the banner: a small factory sends out one robot hero. He hops a rock, chops a little
+// bug with his sword and walks off; then the factory sends out the next. Pixel art, with the title in a 5x5
 // block font. Writes docs/art/banner.txt (plain text, also used in llms.txt) and SVGs for light and
 // dark themes. The SVGs animate with CSS and hold still for reduced motion. Run: node scripts/art.ts
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -33,22 +33,22 @@ function sprite(rows: string[], x0 = 0, y0 = 0): Pixel[] {
   return out;
 }
 
-// The factory: a chimney, a saw-tooth roof, lit windows, and a tall bay door the heroes come out of.
+// The factory: a chimney rising out of it, a saw-tooth roof, lit windows, and a tall bay door the heroes come out of.
 const FACTORY = sprite([
-  '....ssss.........................', // 0
-  '....shhs.........................',
-  '....sggs.........................',
-  '....shhs.........................',
-  '....shhs.........ssssssssssssssss', // 4: the bay's roof
-  '....shhs.........s..............s',
-  '....shhs.........s..............s',
-  '....shhs.........s..............s',
-  's.....s.....s....s..............s', // 8: the saw-tooth roof
-  'ss....ss....ss...s..............s',
-  'shs...shs...shs..s..............s',
-  'shhs..shhs..shhs.s..............s',
-  'shhhs.shhhs.shhhss..............s',
-  'shhhhsshhhhsshhhhs..............s',
+  '.ssss............................', // 0: the chimney, rising out of the building
+  '.shhs............................',
+  '.sggs............................',
+  '.shhs............................',
+  '.shhs............ssssssssssssssss', // 4: the bay's roof
+  '.shhs............s..............s',
+  '.shhs............s..............s',
+  '.shhs............s..............s',
+  '.shhss.....s.....s..............s', // 8: the saw-tooth roof
+  '.shhsss....ss....s..............s',
+  '.shhsshs...shs...s..............s',
+  '.shhsshhs..shhs..s..............s',
+  '.shhsshhhs.shhhs.s..............s',
+  '.shhsshhhhsshhhhss..............s',
   'shhhhhhhhhhhhhhhhs..............s',
   'shhgghhgghhgghhhhs..............s',
   'shhgghhgghhgghhhhs..............s',
@@ -71,21 +71,26 @@ function ground(): Pixel[] {
 }
 
 // The hero: a robot with an antenna, a glowing visor, gold shoulders, a broad chest plate with a
-// gold emblem, a cape, and a sword held up. Facing right.
+// gold emblem, a cape, and a sword in two frames: raised, and chopped down. Facing right.
 const HERO = [
   '.......a......',
   '.......s......',
-  '.....sssss..w.',
-  '....sssssss.w.',
-  '....shvvvvs.w.',
-  '....sssssss.w.',
-  '.....shhhs..w.',
+  '.....sssss....',
+  '....sssssss...',
+  '....shvvvvs...',
+  '....sssssss...',
+  '.....shhhs....',
   'aaggssssssgggg',
   'aagcccccccccs.',
   'aagcccggcccgs.',
   'aa.cccggcccg..',
   'aa..ccccccc...',
   'a...hhhhhhh...',
+];
+const SWORD = [
+  ['............w.', '............w.', '............w.', '............w.', '............w.'], // raised (rows 2-6)
+  // chopped down: the blade angles from the hand at the shoulder down and forward (rows 7-12)
+  ['', '', '', '', '', '', '', '.............g', '..............ww', '...............ww', '................ww', '.................w'],
 ];
 const LEGS = [
   ['....sss.sss...', '....ss...ss...', '...sss...sss..'],
@@ -95,25 +100,22 @@ const HERO_W = 14;
 const HERO_H = HERO.length + 3;
 const HERO_Y = GROUND - HERO_H; // top row when standing
 
-// The dragon: small, red, gold belly, facing left, wings in two frames, a flicker of flame.
-const DRAGON_X = 78;
-const DRAGON_BODY = [
-  '..rrr.........',
-  '.rrkrr........',
-  'rrrrrr........',
-  '..rrrrrrrrrr..',
-  '...rbbbrrrrrr.',
-  '...rbbbbrrr.rr',
-  '....rrrrrr...r',
-  '....r..r......',
-  '...rr.rr......',
+// The bug: a small red beetle with a gold seam down its shell, feelers, and legs in two frames.
+// Facing left, toward the hero.
+const BUG_X = 80;
+const BUG_BODY = [
+  'k...k.......',
+  '.k.k........',
+  '..rrrrrrr...',
+  '.rkrrrbrrrr.',
+  'rrrrrrbrrrrr',
+  '.rrrrrbrrrr.',
 ];
-const WINGS = [
-  ['.......r.r....', '......rrrr....', '......rrrr....'],
-  ['..............', '......r.r.r...', '......rrrrr...'],
+const BUG_LEGS = [
+  ['.d..d..d..d.'],
+  ['d..d..d..d..'],
 ];
-const FLAME = ['a.', '.a'];
-const DRAGON_Y = GROUND - DRAGON_BODY.length;
+const BUG_Y = GROUND - BUG_BODY.length - 1;
 
 // ---------- the story, as a timeline ----------
 
@@ -121,7 +123,7 @@ const SPEED = 2.5; // game pixels per second while walking
 const STAND = DOOR_X; // where he stands inside the bay
 const HOP_FROM = ROCK_X - HERO_W - 1; // right edge reaches the rock
 const HOP_TO = ROCK_X + 9;
-const FIGHT_AT = DRAGON_X - HERO_W + 1; // sword tip at the dragon's nose
+const FIGHT_AT = BUG_X - 14; // the chopped-down blade lands on the bug's back
 const OFF = SW + 2;
 
 type Key = { t: number; x: number; y: number; o: number };
@@ -142,7 +144,9 @@ for (let i = 1; i <= 8; i++) { // the hop: a smooth arc over the rock
 }
 walk(HOP_TO, FIGHT_AT);
 const fightStart = clock;
-for (let i = 0; i < 3; i++) { wait(0.25); at(FIGHT_AT + 2); wait(0.25); at(FIGHT_AT); } // three thrusts
+const CHOPS = 4;
+const CHOP = 0.5; // seconds per chop: up, then down
+for (let i = 0; i < CHOPS; i++) { wait(CHOP / 2); at(FIGHT_AT + 1); wait(CHOP / 2); at(FIGHT_AT); } // chop chop
 const fightEnd = clock;
 wait(0.6); at(FIGHT_AT);
 walk(FIGHT_AT, OFF);
@@ -156,21 +160,21 @@ function heroKeyframes(still: Key): string {
   return keys.map((k) => `${pct(k.t)}%{transform:translate(${(k.x - still.x) * P}px,${(k.y - still.y) * P}px);opacity:${k.o}}`).join('');
 }
 
-// The still frame (reduced motion, and the text banner): mid-walk between the rock and the dragon.
+// The still frame (reduced motion, and the text banner): mid-walk between the rock and the bug.
 const STILL: Key = { t: 0, x: HOP_TO + 1, y: 0, o: 1 };
 
 function heroPixels(x: number, y: number, legs: 0 | 1): Pixel[] {
   const top = HERO_Y + y;
-  return [...sprite(HERO, x, top), ...sprite(LEGS[legs], x, top + HERO.length)];
+  return [...sprite(HERO, x, top), ...sprite(SWORD[0], x, top + 2), ...sprite(LEGS[legs], x, top + HERO.length)];
 }
 
-function dragonPixels(wing: 0 | 1): Pixel[] {
-  return [...sprite(DRAGON_BODY, DRAGON_X, DRAGON_Y), ...sprite(WINGS[wing], DRAGON_X, DRAGON_Y)];
+function bugPixels(legs: 0 | 1): Pixel[] {
+  return [...sprite(BUG_BODY, BUG_X, BUG_Y), ...sprite(BUG_LEGS[legs], BUG_X, BUG_Y + BUG_BODY.length)];
 }
 
 function still(): Pixel[] {
   const hero = heroPixels(STILL.x, STILL.y, 0).filter((p) => p.x >= DOOR_X && p.x < SW);
-  return [...ground(), ...FACTORY, ...ROCK, ...dragonPixels(0), ...hero];
+  return [...ground(), ...FACTORY, ...ROCK, ...bugPixels(0), ...hero];
 }
 
 // ---------- the title: a 5x5 block font ----------
@@ -224,7 +228,7 @@ function rects(px: Pixel[]): string {
 }
 
 export const ALT =
-  'Hero Factory: a small pixel-art factory sends out one robot hero with a cape and a sword. He hops over a rock, defeats a little red dragon and walks off; then the factory sends out the next hero.';
+  'Hero Factory: a small pixel-art factory sends out one robot hero with a cape and a sword. He hops over a rock, chops a little red bug with his sword and walks off; then the factory sends out the next hero.';
 
 export function bannerSvg(theme: keyof typeof THEMES): string {
   const t = THEMES[theme];
@@ -236,27 +240,37 @@ export function bannerSvg(theme: keyof typeof THEMES): string {
   const tx = Math.round((w - titleW) / 2);
   const title = TITLE.flatMap((r, y) => [...r].map((c, x) => (c === '#' ? `<rect x="${x * TPX}" y="${y * TPX}" width="${TPX - 1}" height="${TPX - 1}"/>` : ''))).join('');
 
-  const hero = `<g transform="translate(0 ${STILL.y * P})"><g class="hero">${rects(sprite(HERO, STILL.x, HERO_Y))}${LEGS.map((l, i) => `<g class="legs l${i}">${rects(sprite(l, STILL.x, HERO_Y + HERO.length))}</g>`).join('')}</g></g>`;
-  const dragon = `<g class="dragon">${rects(sprite(DRAGON_BODY, DRAGON_X, DRAGON_Y))}${WINGS.map((wg, i) => `<g class="wing w${i}">${rects(sprite(wg, DRAGON_X, DRAGON_Y))}</g>`).join('')}<g class="flame">${rects(sprite(FLAME, DRAGON_X - 2, DRAGON_Y + 2))}</g></g>`;
-  const poof = `<g class="poof">${rects(sprite(['.d.d.', 'd.d.d', '.d.d.', 'd.d.d'], DRAGON_X + 3, DRAGON_Y + 2))}</g>`;
-  const spark = `<g class="spark">${rects(sprite(['.g.', 'g.g', '.g.'], DRAGON_X - 1, DRAGON_Y + 3))}</g>`;
-  const smoke = [0, 1, 2].map((i) => `<g class="puff p${i}">${rects(sprite(['dd', 'dd'], 6 + (i % 2), -2))}</g>`).join('');
+  const hero = `<g transform="translate(0 ${STILL.y * P})"><g class="hero">${rects(sprite(HERO, STILL.x, HERO_Y))}${SWORD.map((sw, i) => `<g class="sword s${i}">${rects(sprite(sw, STILL.x, HERO_Y + (i === 0 ? 2 : 0)))}</g>`).join('')}${LEGS.map((l, i) => `<g class="legs l${i}">${rects(sprite(l, STILL.x, HERO_Y + HERO.length))}</g>`).join('')}</g></g>`;
+  const bug = `<g class="bug">${rects(sprite(BUG_BODY, BUG_X, BUG_Y))}${BUG_LEGS.map((l, i) => `<g class="bl b${i}">${rects(sprite(l, BUG_X, BUG_Y + BUG_BODY.length))}</g>`).join('')}</g>`;
+  const poof = `<g class="poof">${rects(sprite(['.d.d.', 'd.d.d', '.d.d.', 'd.d.d'], BUG_X + 3, BUG_Y))}</g>`;
+  const spark = `<g class="spark">${rects(sprite(['g.g', '.g.', 'g.g'], BUG_X + 3, BUG_Y - 1))}</g>`;
+  const smoke = [0, 1, 2].map((i) => `<g class="puff p${i}">${rects(sprite(['dd', 'dd'], 4 + (i % 2), -2))}</g>`).join('');
 
   const fs = pct(fightStart);
+  // keyframes for the sword frames: up (true) or down (false) during each chop's second half
+  const chopFrames = (up: boolean) => {
+    const f: string[] = [`0%{opacity:${up ? 1 : 0}}`];
+    for (let i = 0; i < CHOPS; i++) {
+      const down = fightStart + i * CHOP + CHOP / 2;
+      f.push(`${pct(down)}%{opacity:${up ? 0 : 1}}`, `${pct(down + CHOP / 2)}%{opacity:${up ? 1 : 0}}`);
+    }
+    return f.join('');
+  };
   const fe = pct(fightEnd);
   const css = [
     ...Object.entries(t).filter(([k]) => k !== 'bg').map(([k, v]) => `.${k}{fill:${v}}`),
     `.title rect{fill:${t.gold}}`,
-    `.l1,.w1,.poof,.spark{opacity:0}.puff{opacity:.5}.p1,.p2{opacity:0}`,
+    `.l1,.b1,.s1,.poof,.spark{opacity:0}.puff{opacity:.5}.p1,.p2{opacity:0}`,
     `@media (prefers-reduced-motion:no-preference){`,
     `@keyframes hero{${heroKeyframes(STILL)}}.hero{animation:hero ${LOOP.toFixed(2)}s linear infinite}`,
     `@keyframes l0{0%{opacity:1}50%{opacity:0}}@keyframes l1{0%{opacity:0}50%{opacity:1}}`,
     `.l0{animation:l0 .6s step-end infinite}.l1{animation:l1 .6s step-end infinite}`,
-    `.w0{animation:l0 .8s step-end infinite}.w1{animation:l1 .8s step-end infinite}`,
-    `@keyframes flame{0%{opacity:0}70%{opacity:1}}.flame{animation:flame 1.6s step-end infinite}`,
-    // the dragon blinks while struck, then is gone until the next hero comes out
-    `@keyframes dragon{0%{opacity:0}2%{opacity:1}${fs}%{opacity:1}${(fs + fe) / 2}%{opacity:.3}${fe}%{opacity:0}100%{opacity:0}}.dragon{animation:dragon ${LOOP.toFixed(2)}s linear infinite}`,
-    `@keyframes spark{0%,${fs}%{opacity:0}${fs + 0.2}%{opacity:1}${fe}%{opacity:1}${fe + 0.2}%,100%{opacity:0}}.spark{animation:spark ${LOOP.toFixed(2)}s step-end infinite}`,
+    `.b0{animation:l0 .3s step-end infinite}.b1{animation:l1 .3s step-end infinite}`,
+    // the sword: raised, then chopped down, once per chop; the spark flashes as it lands
+    `@keyframes s0{${chopFrames(true)}}@keyframes s1{${chopFrames(false)}}@keyframes spark{${chopFrames(false)}}`,
+    `.s0{animation:s0 ${LOOP.toFixed(2)}s step-end infinite}.s1,.spark{animation:s1 ${LOOP.toFixed(2)}s step-end infinite}`,
+    // the bug blinks while struck, then is gone until the next hero comes out
+    `@keyframes bug{0%{opacity:0}2%{opacity:1}${fs}%{opacity:1}${(fs + fe) / 2}%{opacity:.3}${fe}%{opacity:0}100%{opacity:0}}.bug{animation:bug ${LOOP.toFixed(2)}s linear infinite}`,
     `@keyframes poof{0%,${fe}%{opacity:0;transform:translate(0,0)}${fe + 0.5}%{opacity:.8}${fe + 4}%{opacity:0;transform:translate(0,-${3 * P}px)}100%{opacity:0}}.poof{animation:poof ${LOOP.toFixed(2)}s linear infinite}`,
     `@keyframes puff{0%{opacity:.6;transform:translate(0,0)}100%{opacity:0;transform:translate(${P}px,-${4 * P}px)}}`,
     `.puff{opacity:0;animation:puff 4.5s linear infinite}.p1{animation-delay:-1.5s}.p2{animation-delay:-3s}`,
@@ -268,7 +282,7 @@ export function bannerSvg(theme: keyof typeof THEMES): string {
 <style>${css}</style>
 <defs><clipPath id="bay"><rect x="${DOOR_X * P}" y="-100" width="${(SW - DOOR_X) * P}" height="1000"/></clipPath></defs>
 <rect width="100%" height="100%" rx="8" fill="${t.bg}"/>
-<g transform="translate(${PAD * P} ${sceneY * P})">${smoke}${rects([...ground(), ...FACTORY, ...ROCK])}${dragon}${spark}${poof}<g clip-path="url(#bay)">${hero}</g></g>
+<g transform="translate(${PAD * P} ${sceneY * P})">${smoke}${rects([...ground(), ...FACTORY, ...ROCK])}${bug}${spark}${poof}<g clip-path="url(#bay)">${hero}</g></g>
 <g class="title" transform="translate(${tx} ${titleTop})">${title}</g>
 </svg>
 `;
@@ -281,5 +295,5 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   writeFileSync(join(dir, 'banner-dark.svg'), bannerSvg('dark'));
   writeFileSync(join(dir, 'banner-light.svg'), bannerSvg('light'));
   process.stdout.write(bannerText());
-  process.stdout.write(`loop ${LOOP.toFixed(1)}s, fight ${fightStart.toFixed(1)}-${fightEnd.toFixed(1)}s\n`);
+  process.stdout.write(`loop ${LOOP.toFixed(1)}s, chops ${fightStart.toFixed(1)}-${fightEnd.toFixed(1)}s\n`);
 }
