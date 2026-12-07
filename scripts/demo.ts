@@ -18,8 +18,9 @@ const LH = 20;
 const PADX = 20;
 const TOP = 44;
 const C = {
-  bg: '#16181d', bar: '#22252c', border: '#3a3f4a', text: '#e6e8ec', dim: '#8b93a1', user: '#c9ccd3',
-  prompt: '#2a2e36', dot: '#e6e8ec', tool: '#6fdc7c', accent: '#d97757', note: '#6b7280',
+  // the person's messages are amber on a warm box; Claude's replies white; tool calls green, output grey
+  bg: '#16181d', bar: '#22252c', border: '#3a3f4a', text: '#f2f4f7', dim: '#8b93a1', user: '#f5c983',
+  prompt: '#2d2720', dot: '#f2f4f7', tool: '#6fdc7c', accent: '#f0954a', note: '#6b7280',
 };
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -55,7 +56,7 @@ function rows(t: Transcript): Row[][] {
   for (const e of t.entries) {
     if (e.kind === 'user') {
       const lines = wrapHang(e.text, COLS - 4);
-      lines.forEach((l, i) => push([{ x: 0, text: i === 0 ? '>' : ' ', fill: C.dim, boxed: true }, { x: 2, text: l, fill: C.user, boxed: true }]));
+      lines.forEach((l, i) => push([{ x: 0, text: i === 0 ? '>' : ' ', fill: C.accent, boxed: true }, { x: 2, text: l, fill: C.user, boxed: true }]));
       push([]);
     } else if (e.kind === 'text') {
       const lines = wrapHang(e.text, COLS - 2);
@@ -88,7 +89,7 @@ export function windowSvg(t: Transcript): string {
     if (rs[i].some((r) => r.boxed)) {
       let j = i;
       while (j < rs.length && rs[j].some((r) => r.boxed)) j++;
-      body.push(`<rect x="${PADX - 8}" y="${TOP + i * LH - 4}" width="${w - 2 * PADX + 16}" height="${(j - i) * LH + 8}" rx="4" fill="${C.prompt}"/>`);
+      body.push(`<rect x="${PADX - 8}" y="${TOP + i * LH - 4}" width="${w - 2 * PADX + 16}" height="${(j - i) * LH + 8}" rx="4" fill="${C.prompt}"/><rect x="${PADX - 8}" y="${TOP + i * LH - 4}" width="3" height="${(j - i) * LH + 8}" fill="${C.accent}"/>`);
       i = j;
     } else i++;
   }

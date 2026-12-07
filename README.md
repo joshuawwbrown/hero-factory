@@ -1,7 +1,7 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/art/banner-dark.svg">
   <source media="(prefers-color-scheme: light)" srcset="docs/art/banner-light.svg">
-  <img src="docs/art/banner-dark.svg" width="800" alt="Hero Factory: a small pixel-art factory with a smoking chimney. Identical little heroes, each with a plumed helmet and a short sword, walk out of its door one after another and hop over a rock.">
+  <img src="docs/art/banner-dark.svg" width="800" alt="Hero Factory: a small pixel-art factory sends out one robot hero with a cape and a sword. He hops over a rock, defeats a little red dragon and walks off; then the factory sends out the next hero.">
 </picture>
 
 Hero Factory is a kit for running long pieces of work in Claude Code. Each piece of work gets a
@@ -25,7 +25,8 @@ such as merging, is left to a person.
 
 Two real sessions, a day apart, on a small note server. Each ran in its own fresh clone, so
 day 2 knew only what day 1 had pushed. The person's messages were written for this demo;
-everything after them is the real run, cut for length ("…" marks a cut). The full transcripts and
+everything after them is the real run, cut for length ("…" marks a cut). The person's messages are
+in amber, Claude's replies in white, its tool calls in green and their output in grey. The full transcripts and
 the hero's records are in [docs/demo/](docs/demo/).
 
 **Day 1.** The hero is started with one message. It reads the code, proposes what "done" means,
