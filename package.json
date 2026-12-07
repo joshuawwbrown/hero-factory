@@ -23,6 +23,7 @@
     "hero-factory": "bin/hero-factory.js"
   },
   "scripts": {
+    "pretest": "npm install --prefix tools/hero-factory --no-audit --no-fund --silent",
     "test": "node --test \"tests/*.test.ts\"",
     "build": "node scripts/build.ts",
     "prepack": "node scripts/build.ts"
