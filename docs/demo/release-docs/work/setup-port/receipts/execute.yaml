@@ -1,0 +1,11 @@
+schema: receipt/1
+stage: execute
+input_sha: 70be7a08e5153283755c1f3783b5a818f1e55fe2db8be05a720e1e972ea087a7
+output_sha: 9d10ddb5e992c3e61fa5b7fa55a6d2d5dbaee1c5db71cc991ded538ecd366e6a
+checks:
+  - check: execute/outputs-only
+    result: pass
+  - check: execute/spec-commands
+    result: pass
+waived: []
+at: 2026-12-07T06:31:33+00:00

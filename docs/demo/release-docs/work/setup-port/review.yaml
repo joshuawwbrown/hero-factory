@@ -1,0 +1,5 @@
+schema: review/1
+verdict: approve
+findings: []
+model: fable
+hero_model: opus

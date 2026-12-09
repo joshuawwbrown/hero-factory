@@ -1,0 +1,9 @@
+{
+  "name": "hero-factory-cli-deps",
+  "private": true,
+  "description": "Dependencies of the hero-factory CLI when it runs from a repo (installed next to the CLI, not at the repo root).",
+  "dependencies": {
+    "yaml": "^2.8.0"
+  },
+  "type": "module"
+}

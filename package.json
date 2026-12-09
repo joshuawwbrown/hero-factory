@@ -1,0 +1,50 @@
+{
+  "name": "hero-factory",
+  "version": "0.1.0",
+  "description": "A factory for long-running Claude Code heroes: one hero per mission, a squad of specialist subagents behind it, memory kept in files, not context.",
+  "license": "MIT",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/joshuawwbrown/hero-factory.git"
+  },
+  "homepage": "https://github.com/joshuawwbrown/hero-factory#readme",
+  "keywords": [
+    "claude-code",
+    "agents",
+    "subagents",
+    "hooks",
+    "orchestration"
+  ],
+  "engines": {
+    "node": ">=22.18"
+  },
+  "bin": {
+    "hero-factory": "bin/hero-factory.js"
+  },
+  "scripts": {
+    "pretest": "npm install --no-audit --no-fund --silent && npm install --prefix tools/hero-factory --no-audit --no-fund --silent",
+    "test": "node --test \"tests/*.test.ts\"",
+    "build": "node scripts/build.ts",
+    "prepare": "node scripts/build.ts",
+    "e2e": "node tests/e2e/run.ts"
+  },
+  "dependencies": {
+    "yaml": "^2.8.0"
+  },
+  "files": [
+    "bin/",
+    "dist/",
+    "tools/",
+    "!tools/hero-factory/node_modules/",
+    "checks/",
+    "playbooks/",
+    ".claude/skills/hero/",
+    ".claude/agents/",
+    ".claude/settings.json",
+    ".githooks/",
+    ".github/workflows/hero-factory.yml",
+    "kit.yaml",
+    "AGENTS.md"
+  ]
+}

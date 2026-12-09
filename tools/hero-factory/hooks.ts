@@ -1,0 +1,196 @@
+// Claude Code hook handlers, run as `hero-factory hook <event>` from .claude/settings.json.
+// Each reads the hook's JSON on stdin and answers in the form that event expects.
+import { readSettings } from './settings.ts';
+import { closeSync, existsSync, openSync, readSync, statSync } from 'node:fs';
+import { cmdFlush, lastTurnAt, ourSession, readLocal, recordReply, writeLocal } from './hero.ts';
+import { findTaskInText, receiptStatus } from './receipts.ts';
+import { now, skillName } from './util.ts';
+
+export interface HookOut {
+  out: string;
+  code: number;
+}
+
+const allow: HookOut = { out: '', code: 0 };
+
+export function hookPrompt(root: string): HookOut {
+  const l = readLocal(root);
+  l.last_prompt = now();
+  writeLocal(root, l);
+  return allow;
+}
+
+/** Stop: block once if the open hero session has no turn since the last prompt; save the reply on
+ *  the turn; nudge a flush near 30%. */
+export function hookStop(root: string, input: Record<string, any>): HookOut {
+  let l = readLocal(root);
+  const s = l.session;
+  if (!s || !ourSession(root, s.hero)) return allow;
+  const last = lastTurnAt(root, s.hero, s.id);
+  if (l.last_prompt && (!last || Date.parse(last) < Date.parse(l.last_prompt))) {
+    if (input.stop_hook_active) return allow; // blocked once already
+    return block(`Hero ${s.hero} (${s.id}) has no turn recorded for the human's last message. Record it before you finish: node tools/hero-factory.ts turn ${s.hero} --asked "..." --did "..." --next "..."`);
+  }
+  const reply = typeof input.last_assistant_message === 'string' ? input.last_assistant_message : lastReply(input.transcript_path);
+  if (reply && recordReply(root, s.hero, s.id, reply)) l = readLocal(root);
+  const used = contextTokens(input.transcript_path);
+  const limit = flushAt();
+  const grown = used ? used.tokens - used.start : 0;
+  if (used && grown >= limit && l.nudged?.[s.id] !== 'flush') {
+    l.nudged = { ...(l.nudged ?? {}), [s.id]: 'flush' };
+    writeLocal(root, l);
+    return block(`The context has grown by about ${Math.round(grown / 1000)}k tokens since this session started${used.rough ? ' (rough estimate)' : ''}, past the flush point (${Math.round(limit / 1000)}k, 30% of the window). Finish the current step, rewrite missions/${s.hero}/brief.md, record the turn, run node tools/hero-factory.ts flush ${s.hero}, and tell the human to start a fresh session with: ${skillName(root)} ${s.hero}`);
+  }
+  return allow;
+}
+
+function block(reason: string): HookOut {
+  return { out: JSON.stringify({ decision: 'block', reason }), code: 0 };
+}
+
+/** The text of the newest assistant message in the transcript (the reply the human sees). */
+export function lastReply(transcript?: string): string | null {
+  if (!transcript || !existsSync(transcript)) return null;
+  const size = statSync(transcript).size;
+  const want = Math.min(size, 512 * 1024);
+  const buf = Buffer.alloc(want);
+  const fd = openSync(transcript, 'r');
+  try {
+    readSync(fd, buf, 0, want, size - want);
+  } finally {
+    closeSync(fd);
+  }
+  for (const line of buf.toString('utf8').split('\n').reverse()) {
+    if (!line.includes('"assistant"')) continue;
+    try {
+      const e = JSON.parse(line);
+      if (e?.type !== 'assistant' || e.isSidechain) continue;
+      const text = (e.message?.content ?? []).filter((c: any) => c?.type === 'text').map((c: any) => c.text).join('\n').trim();
+      if (text) return text;
+    } catch {
+      /* a partial first line */
+    }
+  }
+  return null;
+}
+
+/** The flush point in tokens: HERO_FACTORY_FLUSH_TOKENS, else 30% of HERO_FACTORY_CONTEXT_TOKENS (default 200k). */
+export function flushAt(): number {
+  if (process.env.HERO_FACTORY_FLUSH_TOKENS) return Number(process.env.HERO_FACTORY_FLUSH_TOKENS);
+  return Math.round(0.3 * Number(process.env.HERO_FACTORY_CONTEXT_TOKENS ?? 200_000));
+}
+
+/**
+ * How full the context is, and how full it was at the start. No hook input reports it, so read the
+ * transcript: an assistant entry's usage (input plus cache reads and writes) is the size of the
+ * context it was given. The first one is the session's fixed start (system prompt, tools, project
+ * files), which can be a large share of the window before any work; the flush point counts growth
+ * from there. Without usage, fall back to the transcript's size in bytes / 8 as a rough proxy.
+ */
+export function contextTokens(transcript?: string): { tokens: number; start: number; rough: boolean } | null {
+  if (!transcript || !existsSync(transcript)) return null;
+  const size = statSync(transcript).size;
+  const chunk = (from: number, len: number) => {
+    const buf = Buffer.alloc(len);
+    const fd = openSync(transcript, 'r');
+    try {
+      readSync(fd, buf, 0, len, from);
+    } finally {
+      closeSync(fd);
+    }
+    return buf.toString('utf8').split('\n');
+  };
+  const usage = (line: string): number | null => {
+    if (!line.includes('"usage"')) return null;
+    try {
+      const u = JSON.parse(line)?.message?.usage;
+      if (u && typeof u.input_tokens === 'number') return u.input_tokens + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + (u.output_tokens ?? 0);
+    } catch {
+      /* a line cut by the chunk */
+    }
+    return null;
+  };
+  const want = Math.min(size, 512 * 1024);
+  let tokens: number | null = null;
+  for (const line of chunk(size - want, want).reverse()) if ((tokens = usage(line)) !== null) break;
+  if (tokens === null) return { tokens: Math.round(size / 8), start: 0, rough: true };
+  let start: number | null = null;
+  for (const line of chunk(0, want)) if ((start = usage(line)) !== null) break;
+  return { tokens, start: start ?? 0, rough: false };
+}
+
+/** Model families compared loosely: "fable" matches claude-fable-5-2, "opus" matches claude-opus-5-5. */
+const sameModel = (a: string, b: string) => {
+  const fam = (s: string) => ['fable', 'opus', 'sonnet', 'haiku'].find((f) => s.toLowerCase().includes(f)) ?? s.toLowerCase().trim();
+  return fam(a) === fam(b);
+};
+
+/**
+ * PreToolUse on Agent: each role runs on its model from hero-factory.yaml; a writer needs a current
+ * spec receipt; a reviewer a current execute receipt.
+ */
+export function hookPreAgent(root: string, input: Record<string, any>): HookOut {
+  const ti = input.tool_input ?? {};
+  const type = String(ti.subagent_type ?? '');
+  if (type !== 'writer' && type !== 'reviewer' && type !== 'researcher') return allow;
+  const models = readSettings(root).models;
+  const want = type === 'writer' ? [models.writer, models.fixer] : [models[type]];
+  const given = typeof ti.model === 'string' ? ti.model : '';
+  if (!given || !want.some((m) => sameModel(given, m))) {
+    const say = type === 'writer' && models.writer !== models.fixer ? `"${models.writer}" (or "${models.fixer}" in the fix stage)` : `"${want[0]}"`;
+    return deny(`${given ? `A ${type} runs on ${say} here, not "${given}"` : `Pass the ${type}'s model on the call: model: ${say}`} (hero-factory.yaml models; the human can change it there).`);
+  }
+  if (type === 'researcher') return allow;
+  const prompt = String(ti.prompt ?? '');
+  const wd = findTaskInText(root, prompt);
+  if (!wd) return deny(`A ${type} works on one task: name its folder in the prompt (missions/<id>/work/<task>/spec.yaml), so the receipt can be checked.`);
+  const stage = type === 'writer' ? 'spec' : 'execute';
+  const st = receiptStatus(root, wd, stage);
+  if (st.current) return allow;
+  const run = /\brun\b/.test(st.why) ? '' : ` Run the check first (node tools/hero-factory.ts check ${stage} --task ${wd.slice(root.length + 1)}).`;
+  return deny(`No current ${stage} receipt for ${wd.slice(root.length + 1)}: ${st.why}.${run}`);
+}
+
+function deny(reason: string): HookOut {
+  return { out: JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } }), code: 0 };
+}
+
+export function hookSessionEnd(root: string): HookOut {
+  try {
+    cmdFlush(root, undefined, { ifOpen: true });
+    return allow;
+  } catch {
+    return allow; // best effort: the last turn is already pushed
+  }
+}
+
+export function readStdin(): Record<string, any> {
+  try {
+    const fs = process.getBuiltinModule('node:fs') as typeof import('node:fs');
+    const t = fs.readFileSync(0, 'utf8');
+    return t.trim() ? JSON.parse(t) : {};
+  } catch {
+    return {};
+  }
+}
+
+export function runHook(root: string, event: string): HookOut {
+  const input = readStdin();
+  const log = process.env.HERO_FACTORY_HOOK_LOG;
+  if (log) {
+    // debugging aid: append each hook's input, one JSON line per call
+    const fs = process.getBuiltinModule('node:fs') as typeof import('node:fs');
+    fs.appendFileSync(log, JSON.stringify({ at: now(), event, input }) + '\n');
+  }
+  switch (event) {
+    case 'prompt':
+      return hookPrompt(root);
+    case 'stop':
+      return hookStop(root, input);
+    case 'pre-agent':
+      return hookPreAgent(root, input);
+    case 'session-end':
+      return hookSessionEnd(root);
+  }
+  return { out: '', code: 0 };
+}

@@ -1,0 +1,16 @@
+schema: inbox/1
+id: Q-002
+kind: question
+title: "Approve piece 1: fix the port in setup.md (3000 to 8080)?"
+context: docs/setup.md step 4 says http://localhost:3000/notes, but server.js defaults to 8080. One-line change in its own PR.
+state: answered
+opened: 2026-12-07T06:30:25+00:00
+answer: a
+words: morning. your done thing is fine. yes to all three, and 2 is docs only, dont touch the server before monday. good catch on the export, add that as a 4th piece but just write it up for now, dont build it. go ahead and do 1-3, dont open the PRs, just tell me when theyre ready and ill look tonight
+answered_in: S-0002 turn 1
+options:
+  - id: a
+    text: yes, do it
+  - id: b
+    text: no, or change it
+recommended: a

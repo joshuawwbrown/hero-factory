@@ -1,0 +1,3 @@
+#!/bin/sh
+# hero-factory: run the housekeeping checks on what is being committed.
+exec node tools/hero-factory.ts check pr --staged
