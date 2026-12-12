@@ -50,7 +50,7 @@ It adds about 50 files (about 400 KB):
 - The person's own commits and pushes are never checked or refused, and the clone's own hooks in
   `.git/hooks/pre-commit` and `pre-push` still run.
 
-**While a hero runs in a clone** (from its boot until it flushes):
+**While a hero runs in a clone** (from its boot until it flushes; a session that ends flushes on its way out, and `node tools/hero-factory.ts flush <id>` does it by hand):
 
 - Claude Code there can't force-push, push to `main`, delete branches, run `git reset --hard`,
   open or merge pull requests with `gh` (the hero opens them with `hero-factory pr`), or publish to
