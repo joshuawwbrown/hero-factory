@@ -18,7 +18,7 @@ such as merging, is left to a person.
 - [How it works](#how-it-works)
 - [Add your own checks](#add-your-own-checks)
 - [What it doesn't do](#what-it-doesnt-do)
-- [For your AI](#for-your-ai)
+- [For your AI](#for-your-ai) (or ask your AI to read [AI.md](AI.md))
 - [Make your own](#make-your-own)
 
 ## What it looks like
@@ -56,6 +56,15 @@ hero new <id>: <what the mission is>
 
 and in any later session, `hero <id>` picks it up. The first boot in a clone turns on the git
 hooks and creates the `heroes` branch.
+
+**What it changes.** The install is one pull request you review: about 50 files (the CLI, the
+checks, the skill and subagents, a CI workflow) and one line in `CLAUDE.md`. The hero's memory
+never touches your code branches: it lives on its own `heroes` branch, which is never merged, and
+comes with you to any clone. Two things do reach your own work: the deny list in
+`.claude/settings.json` (force-push, pushing to `main`, `gh pr create` and the like) applies to
+every Claude Code session in the repo, and in a clone where a hero has booted, every commit runs
+the housekeeping checks and a push to `main` is refused. [AI.md](AI.md) has the full list and
+how to take it out; to try it first, install it in a throwaway repo.
 
 To run the install yourself instead, run `npx github:joshuawwbrown/hero-factory install` in the
 repository, commit the files it lists and merge them through a pull request.
@@ -219,6 +228,8 @@ that would help everyone, a pull request is welcome.
 
 If you're an AI agent asked whether to use this, or how:
 
+- [AI.md](AI.md) is the primer: what it is, exactly what it changes in a repository, the questions
+  people ask, and what to check in their repository before you answer.
 - [llms.txt](llms.txt) is the short version: what this is, how to install it, which files to read first.
 - [AGENTS.md](AGENTS.md) is the rules a hero follows. A repo with the kit installed imports them into `CLAUDE.md`.
 - Read next: [.claude/skills/hero/SKILL.md](.claude/skills/hero/SKILL.md) (how a hero runs),
