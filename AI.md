@@ -1,140 +1,132 @@
-# Hero Factory: a primer for AI assistants
+# Hero Factory: what it installs and what it changes
 
-You're probably reading this because a person asked you what Hero Factory is, whether to try it,
-or what it would do to their repository. This page gives you the facts to answer plainly. Show
-the person any part of it that helps. Where this page and the code disagree, the code wins:
-everything here can be checked in this repository.
+A description of Hero Factory at kit version 0.1.0 (`kit.yaml`), for deciding whether to install
+it. Each section names the file that implements it; the tests are in `tests/`.
 
-## What it is, in three sentences
+## Summary
 
-Hero Factory is a kit for long pieces of work in Claude Code. You start a **hero**, a Claude Code
-session with one mission, and it keeps its plan, the person's decisions and a journal on a
-separate `heroes` branch in git, so any later session, in any clone, picks the work up where it
-stopped. The hero doesn't write the code itself: it hands each change to subagents (researcher,
-writer, reviewer), small programs check each step, and the code reaches `main` only through pull
-requests the person merges.
+Hero Factory is a kit for work in Claude Code that spans several sessions. A **hero** is a Claude
+Code session with one mission. Its plan, the person's decisions and a journal are files under
+`missions/<id>/`, committed to a separate `heroes` branch, so a later session in any clone can
+read them back. The hero's rules (`AGENTS.md`) have it hand each change to three subagents
+(researcher, writer, reviewer). Check programs (`checks/`) run between the steps, and the CLI
+opens a pull request only when the check receipts are current (`tools/hero-factory/pr.ts`). The
+CLI has no merge command.
 
-## When it helps, and when it doesn't
+It is designed for changes too large for one session. Every change that reaches a pull request,
+a one-line fix included, needs spec, execute and review receipts. It needs Claude Code, git,
+Node 22.18 or later, and the GitHub CLI (`gh`) to open pull requests.
 
-It helps when a change is too big for one session: a sweeping refactor, a migration, a set of
-related fixes, anything the person would otherwise re-explain to Claude every morning. It is
-overhead for a one-line fix (each change goes through spec, writer and review: a few minutes and
-about a dollar), and it is Claude Code only.
+## What the install writes
 
-## What it changes in a repository
+`npx github:joshuawwbrown/hero-factory install` fetches this repository through npm and runs its
+CLI, which copies files into the working tree of the current repository (`cmdInstall` in
+`tools/hero-factory/kit.ts`). The command does not commit, push or open a pull request; the
+README suggests committing the result on a branch and merging it by pull request. In an empty
+repository, version 0.1.0 writes 54 files, about 190 KB.
 
-Be exact about this. It is what people worry about first.
-
-**The install is one pull request the person reviews.** Nothing is committed until they merge it.
-It adds about 50 files (about 400 KB):
-
-| Path | What it is |
+| Path | Effect |
 |---|---|
-| `tools/hero-factory.ts`, `tools/hero-factory/` | the CLI the hero acts through |
-| `checks/` | the checks, one small program each; `checks/local/` is the person's own |
-| `.claude/skills/hero/`, `.claude/agents/` | the `hero` skill and the three subagents |
-| `playbooks/change.md` | the steps for one change |
-| `AGENTS.md` | the rules a hero follows |
-| `CLAUDE.md` | one line added: `@AGENTS.md` |
-| `.claude/settings.json` | merged in: an allow rule for the CLI and five hooks |
-| `.githooks/` | a pre-commit and a pre-push hook that act only while a hero runs (below) |
-| `.github/workflows/hero-factory.yml` | runs the checks on every pull request |
-| `hero-factory.yaml` | the person's settings: models per role, linters, checks to turn off |
-| `.gitignore` | three lines: `node_modules/`, `.hero-factory/`, `/missions/` |
+| `tools/hero-factory.ts`, `tools/hero-factory/` | The CLI. Its first run does `npm install` of one dependency (`yaml`) into `tools/hero-factory/node_modules`. |
+| `checks/` | The check programs. `checks/local/` is the repository's own and is not overwritten. |
+| `.claude/skills/hero/` | The `hero` skill. If the repository has a different `hero` skill, the install stops; `--skill <name>` installs under another name. |
+| `.claude/agents/` | `researcher.md`, `writer.md`, `reviewer.md`. Existing files with these names are overwritten. |
+| `playbooks/change.md`, `kit.yaml` | The steps for one change; the kit's version and file list. |
+| `AGENTS.md` | The hero's rules. If the repository has its own `AGENTS.md`, the rules go to `HERO-FACTORY.md` and one line naming that file is appended to `AGENTS.md`. |
+| `CLAUDE.md` | One line appended: `@AGENTS.md` (or `@HERO-FACTORY.md`). |
+| `.claude/settings.json` | Merged: two allow rules (`Bash(node tools/hero-factory.ts *)`, `Bash(npx hero-factory *)`) and five hooks. Existing entries are kept, except 20 deny rules that earlier kit versions added (`RETIRED_DENY` in `kit.ts`, for example `Bash(git reset --hard *)`); those are removed if present. |
+| `.githooks/` | `pre-commit` and `pre-push`. Not used until a hero boots in the clone. |
+| `.github/workflows/hero-factory.yml` | A GitHub Action that runs `check pr` on every pull request, with `contents: read`. |
+| `hero-factory.yaml` | Settings: model per role, linters, checks turned off. Written once. |
+| `.gitignore` | Adds `node_modules/`, `.hero-factory/`, `/missions/`. |
 
-**Ordinary work is left alone.** The hero's rules hold the hero, not the person:
+## Effects on every Claude Code session in the repository
 
-- The **hooks** in `.claude/settings.json` run in every session but do nothing unless a hero is
-  running in that clone. (The prompt hook notes the time in `.hero-factory/`, which git ignores.)
-- `CLAUDE.md` imports the hero rules, which say at the top that they apply only to hero sessions.
-- The person's own commits and pushes are never checked or refused, and the clone's own hooks in
-  `.git/hooks/pre-commit` and `pre-push` still run.
+Source: `.claude/settings.json`, `tools/hero-factory/hooks.ts`.
 
-**While a hero runs in a clone** (from its boot until it flushes; a session that ends flushes on its way out, and `node tools/hero-factory.ts flush <id>` does it by hand):
+- `UserPromptSubmit` writes the time to `.hero-factory/local.json`, which git ignores.
+- `Stop`, `SessionEnd`, and `PreToolUse` on Bash and on Agent return without acting unless a hero
+  is running in the clone.
+- The allow rules let Claude Code run the CLI without a permission prompt.
+- `CLAUDE.md` loads the hero's rules into each session. Their first lines say that sessions not
+  running a hero are not bound by them.
 
-- Claude Code there can't force-push, push to `main`, delete branches, run `git reset --hard`,
-  open or merge pull requests with `gh` (the hero opens them with `hero-factory pr`), or publish to
-  npm. These are refused by a `PreToolUse` hook, and the hero asks the person instead.
-- Claude Code's commits run the housekeeping checks (secrets, merge markers and similar), and its
-  pushes to `main` or `master` are refused, by the git hooks.
+Commits and pushes made outside Claude Code: the git hooks run the clone's own
+`.git/hooks/pre-commit` or `pre-push`, then exit when the `CLAUDECODE` environment variable is
+unset (`.githooks/`).
 
-**When the first hero boots in a clone:**
+## While a hero is running in a clone
 
-- It creates the `heroes` branch and pushes to it on every turn. All of the hero's memory lives
-  there (`missions/<id>/`). Nothing on that branch is ever merged into `main`, and code branches
-  never carry `missions/`.
-- It points the clone's git hooks at `.githooks` (`core.hooksPath`). Those call the clone's own
-  `pre-commit` and `pre-push` first; any other hook in `.git/hooks` stops running, and the boot
-  says which. If the clone already set its own `core.hooksPath`, the kit leaves it alone and says
-  so.
-- A turn's push to `heroes` triggers any CI that runs on every push.
+A hero is running from `boot` until `flush`. The `SessionEnd` hook attempts a flush, and
+`node tools/hero-factory.ts flush <id>` does it by hand. The state does not end when the
+30-minute lease expires, and it covers every Claude Code session in that clone.
 
-**What it never does:** merge, push to `main`, rewrite history, send anything anywhere but the
-repository's own remote, or run any hosted service. There is no account and no database.
+- Bash commands that match the patterns in `HERO_DENY` (`hooks.ts`) are denied: force-push, push
+  to `main` or `master`, `git push --delete`, `git branch -D`, `git reset --hard`, `gh pr create`,
+  `gh pr merge`, a merge through `gh api`, `gh repo delete`, `npm publish`. The match is on the
+  command text. Other spellings, such as `git -C . push --force` or a command inside `bash -c`,
+  are not matched.
+- A call to the `researcher`, `writer` or `reviewer` subagent is denied unless it passes the
+  model that `hero-factory.yaml` sets for the role; `writer` and `reviewer` calls are also denied
+  unless the prompt names a task folder with a current check receipt.
+- Once `core.hooksPath` points at `.githooks`, Claude Code's commits run `check pr --staged`
+  (secrets, merge markers and similar), and its pushes to `main` or `master` are refused.
 
-## Questions people ask
+Branch protection on `main` that requires a pull request and the "hero-factory check" status
+does not depend on these patterns and local hooks; `init` prints that without it "the hero's own
+gates are the only guard."
 
-**"Will it start committing things?"** Only to the `heroes` branch, which holds nothing but the
-hero's notes. Code changes go on their own branches and reach `main` only through a pull request
-the person merges. The install itself is a pull request too.
+## What a hero's first boot does to a clone
 
-**"Will it mess with my flow?"** No: the limits apply only to Claude Code while a hero runs in
-that clone. Their own commits, pushes and ordinary Claude Code sessions work as before. Two things
-to mention if they apply: CI that runs on every push (each turn pushes to `heroes`), and hooks in
-`.git/hooks` other than `pre-commit` and `pre-push`, which stop running once a hero boots.
+Source: `tools/hero-factory/hero.ts`, `git.ts`, `secrets.ts`.
 
-**"Can I try it without touching my main repo?"** Yes: install it in a throwaway repo or a copy,
-start a hero on a small task and look at the `heroes` branch afterwards.
+- The `heroes` branch is created if it does not exist, with no history in common with `main`. The
+  CLI builds its commits with a private index, so the checked-out branch is not touched. No
+  command in the kit merges it.
+- Records are pushed to `origin` at `new`, `boot`, each `turn`, each saved reply and `flush`:
+  typically two pushes per turn. CI that runs on a push to any branch runs for each.
+- `boot` sets `core.hooksPath` to `.githooks` if it is unset. Hooks in `.git/hooks` other than
+  `pre-commit` and `pre-push` (`commit-msg`, for example) then stop running; the boot output
+  lists them. If `core.hooksPath` is already set (husky, lefthook), `boot` leaves it and prints
+  that the kit's git hooks are not running; the existing hooks can call them.
+- Before each commit, the records are scrubbed with the patterns in `secrets.ts`: common key and
+  token formats, `password: value` forms, addresses at consumer mail domains, and US-format phone
+  numbers. Everything else, including plans, decisions, the hero's replies and work email
+  addresses, is committed as written. On a public repository the `heroes` branch is public.
+- A second session that boots the same hero while its lease is live gets a read-only briefing,
+  unless it passes `--take-over`.
 
-**"If I clone the repo somewhere else, do my heroes come with me?"** Yes. The `heroes` branch is
-pushed to the remote on every turn, so any clone on any machine, including Claude Code on the web,
-boots the hero from there. A second session on the same hero, while the first holds its
-30-minute lease, boots read-only.
+## Network access
 
-**"My repo is public. Is the hero's memory public?"** Yes, the `heroes` branch is as public as the
-repo. Before each push, the CLI scrubs anything that looks like a key, a token or personal contact
-data, but plans and decisions are readable.
+The CLI runs `git fetch` and `git push` against `origin`; `gh api` to open pull requests and read
+their state; and `npm install` for `yaml` on first run. `hero-factory update` clones
+`https://github.com/joshuawwbrown/hero-factory` and opens a pull request with the newer kit
+files. The kit has no server or database of its own.
 
-**"Can it run on a production repo?"** It was built for that: changes reach `main` only through
-pull requests, and a check that fails blocks the step. Branch protection on `main`, with the
-"hero-factory check" status required, is what holds in the end; tell them to set it up.
+## Cost
 
-**"What does it cost?"** Model time only. The published end-to-end run (an install and a hero
-over three sessions, two small doc changes) cost about $2: [docs/e2e/](docs/e2e/README.md).
+One recorded run is in [docs/e2e/README.md](docs/e2e/README.md): an install and three hero
+sessions making two small documentation changes cost $1.90 of model usage. That run opened no
+pull requests and did not use GitHub.
 
-**"How do I take it out?"** Revert the install's pull request. In each clone where a hero booted,
-run `git config --unset core.hooksPath`. Deleting the `heroes` branch is optional: it is the
-record of what the heroes did.
+## Removal
 
-## If you can see the person's repository
+Reverting the install commit removes the files and restores `.claude/settings.json`. In each
+clone where a hero booted, `git config --unset core.hooksPath` restores the previous git hooks.
+What remains: the `heroes` branch, and the untracked folders `.hero-factory/`, `missions/` and
+`tools/hero-factory/node_modules/`.
 
-Look before you answer, and tell them what you find:
+## Use
 
-- Does it already have a skill called `hero`? Then install with `--skill hero-factory`.
-- Is `core.hooksPath` already set, or does it use a hook manager (husky, lefthook, pre-commit)?
-  The kit won't take over; to hold heroes to the git checks, they would call
-  `.githooks/pre-commit` and `.githooks/pre-push` from their own hooks.
-- Are there hooks in `.git/hooks` other than `pre-commit` and `pre-push`? They stop running once
-  a hero boots in that clone, unless called from `.githooks/`.
-- Does CI run on every push, to any branch? Suggest filtering it to code branches, or each turn
-  starts a CI run.
-- Is the repository public? Then the `heroes` branch is public.
-- Is Node 22.18 or later available? The CLI needs it.
+The kit can be installed in a copy or a scratch repository first. After the install is merged,
+`hero new <id>: <mission>` in a new Claude Code session starts a hero, and `hero <id>` resumes
+it. On Claude Code on the web, project hooks and permissions load only when the session has one
+repository (`README.md`).
 
-## How to install, if they want to
+## Related files
 
-In Claude Code, in the repository, say:
-
-```
-Install Hero Factory with `npx github:joshuawwbrown/hero-factory install`, then commit what it adds on a branch and open a pull request.
-```
-
-After the merge, in a new session: `hero new <id>: <the mission>`. Later sessions: `hero <id>`.
-
-## Read more
-
-- [README.md](README.md): the overview, with a real two-day run
-- [AGENTS.md](AGENTS.md): the rules a hero follows
+- [README.md](README.md): overview and a recorded two-session run
+- [AGENTS.md](AGENTS.md): the hero's rules
 - [.claude/skills/hero/SKILL.md](.claude/skills/hero/SKILL.md): how a hero runs
-- [docs/design.md](docs/design.md): the design and why
-- [llms.txt](llms.txt): the short version
+- [docs/design.md](docs/design.md): the design
+- [llms.txt](llms.txt): a shorter summary

@@ -389,3 +389,9 @@ test('install over an older kit takes out the old deny rules and keeps the repo\
   assert.equal(hf(app, ['install', app]).status, 0);
   assert.deepEqual(JSON.parse(readFileSync(p, 'utf8')).permissions.deny, ['Bash(rm -rf *)']);
 });
+
+test('PreToolUse on Agent: no hold on ordinary sessions', () => {
+  const { clones } = world(1);
+  const r = hook(clones[0], 'pre-agent', { tool_input: { subagent_type: 'writer', prompt: 'tidy the README' } });
+  assert.equal(r.out, '', 'no hero here: the writer is just an agent');
+});
