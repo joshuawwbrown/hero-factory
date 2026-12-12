@@ -60,11 +60,11 @@ hooks and creates the `heroes` branch.
 **What it changes.** The install is one pull request you review: about 50 files (the CLI, the
 checks, the skill and subagents, a CI workflow) and one line in `CLAUDE.md`. The hero's memory
 never touches your code branches: it lives on its own `heroes` branch, which is never merged, and
-comes with you to any clone. The hero's rules hold the hero, not you: while a hero runs in a
-clone, Claude Code there can't force-push, push to `main`, delete branches or merge, and its
-commits run the housekeeping checks. Your own commits and pushes, your other Claude Code sessions
-and your own git hooks work as before. [AI.md](AI.md) has the full list and how to take it out;
-to try it first, install it in a throwaway repo.
+comes with you to any clone. The hero's rules apply only while a hero runs in a clone: then a
+hook refuses commands such as force-push, pushing to `main`, deleting branches and merging, and
+Claude Code's commits run the housekeeping checks. Commits and pushes made outside Claude Code
+aren't checked. [AI.md](AI.md) has the full list, its limits and how to take it out; to try it
+first, install it in a throwaway repo.
 
 To run the install yourself instead, run `npx github:joshuawwbrown/hero-factory install` in the
 repository, commit the files it lists and merge them through a pull request.
@@ -228,8 +228,8 @@ that would help everyone, a pull request is welcome.
 
 If you're an AI agent asked whether to use this, or how:
 
-- [AI.md](AI.md) is the primer: what it is, exactly what it changes in a repository, the questions
-  people ask, and what to check in their repository before you answer.
+- [AI.md](AI.md): what the install writes, what changes in a repository and in each session,
+  network access, and how to remove it, each with the file that implements it.
 - [llms.txt](llms.txt) is the short version: what this is, how to install it, which files to read first.
 - [AGENTS.md](AGENTS.md) is the rules a hero follows. A repo with the kit installed imports them into `CLAUDE.md`.
 - Read next: [.claude/skills/hero/SKILL.md](.claude/skills/hero/SKILL.md) (how a hero runs),

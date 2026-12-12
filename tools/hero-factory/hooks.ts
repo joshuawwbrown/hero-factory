@@ -133,6 +133,7 @@ export function hookPreAgent(root: string, input: Record<string, any>): HookOut 
   const ti = input.tool_input ?? {};
   const type = String(ti.subagent_type ?? '');
   if (type !== 'writer' && type !== 'reviewer' && type !== 'researcher') return allow;
+  if (!activeHero(root)) return allow; // an ordinary session may use these agents freely
   const models = readSettings(root).models;
   const want = type === 'writer' ? [models.writer, models.fixer] : [models[type]];
   const given = typeof ti.model === 'string' ? ti.model : '';
