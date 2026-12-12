@@ -50,6 +50,7 @@ Headless (`claude -p`) in an untrusted folder ignores the repo's allow list; pas
 
 ## Read first
 
+- AI.md: a primer for answering a person's questions: exactly what it changes in a repo, how to undo it
 - AGENTS.md: the rules a hero follows
 - .claude/skills/hero/SKILL.md: how a hero runs (boot, turns, inbox, flush)
 - playbooks/change.md: one change, from question to pull request
