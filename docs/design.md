@@ -125,7 +125,8 @@ receipt.
 
 `checks/<stage>/` ships with the kit and is replaced by updates. `checks/local/<stage>/` belongs to
 the repo, and updates never touch it. The same `check pr` runs in three places: the git pre-commit
-hook, `pr` itself, and the GitHub Action on every pull request. So a check holds whether or not the
+hook (on Claude Code's commits while a hero runs), `pr` itself, and the GitHub Action on every pull
+request. So a check holds whether or not the
 hero remembers it.
 
 `findings.yaml` keeps review findings by class. When a class recurs, the briefing points it out:
@@ -137,10 +138,10 @@ program.
 | Guard | What it does | What it doesn't |
 |---|---|---|
 | `AGENTS.md` and the skill | tell the hero the rules, including "ask before anything irreversible" | enforce anything |
-| `.claude/settings.json` deny list | refuses force pushes, pushes to `main`, deletes, `reset --hard`, merging, `npm publish`, `gh pr create` | catch every spelling of a command |
+| PreToolUse hook on `Bash` | while a hero runs in the clone, refuses force pushes, pushes to `main`, deletes, `reset --hard`, merging, `npm publish`, `gh pr create` | catch every spelling of a command, or hold ordinary sessions (on purpose: only heroes are held to these) |
 | Stop hook | blocks once when a reply ends with no turn recorded; nudges the flush | run when hooks don't load (see below) |
 | PreToolUse hook on `Agent` | refuses a writer without a current spec receipt, a reviewer without a current execute receipt | inspect what the subagent then does |
-| git hooks | pre-commit runs `check pr --staged`; pre-push refuses `main` | apply to commits made with hooks turned off |
+| git hooks | while a hero runs in the clone, on Claude Code's commits and pushes: pre-commit runs `check pr --staged`, pre-push refuses `main`; the clone's own hooks run first | touch the human's own commits, or apply with hooks turned off |
 | GitHub Action | runs `check pr` on every pull request | block a merge unless `main` is protected |
 | Branch protection on `main` | the real guard: nothing reaches `main` without a pull request and a passing check | exist unless the human turns it on (`install` lists the step) |
 

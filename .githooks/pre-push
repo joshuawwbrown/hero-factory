@@ -1,11 +1,17 @@
 #!/bin/sh
-# hero-factory: main changes by pull request only. HERO_FACTORY_ALLOW_MAIN=1 overrides, for a human.
-[ "$HERO_FACTORY_ALLOW_MAIN" = "1" ] && exit 0
-while read -r local_ref local_sha remote_ref remote_sha; do
+# hero-factory: while a hero runs in this clone, Claude Code can't push to main; that goes by pull request.
+# Your own pushes aren't touched, and your hook in .git/hooks still runs first.
+refs=$(cat)
+own="$(git rev-parse --git-common-dir)/hooks/pre-push"
+if [ -x "$own" ]; then printf '%s\n' "$refs" | "$own" "$@" || exit $?; fi
+[ -n "$CLAUDECODE" ] || exit 0
+grep -qs '"hero"' .hero-factory/local.json || exit 0
+hero=$(node tools/hero-factory.ts hook active 2>/dev/null) || exit 0
+printf '%s\n' "$refs" | while read -r local_ref local_sha remote_ref remote_sha; do
   case "$remote_ref" in
     refs/heads/main|refs/heads/master)
-      echo "hero-factory: refusing to push to ${remote_ref#refs/heads/}. Open a pull request (node tools/hero-factory.ts pr)." >&2
+      echo "hero-factory: hero $hero is running here, so no push to ${remote_ref#refs/heads/}. Open a pull request (node tools/hero-factory.ts pr)." >&2
       exit 1 ;;
   esac
-done
+done || exit 1
 exit 0

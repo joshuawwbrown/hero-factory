@@ -60,11 +60,11 @@ hooks and creates the `heroes` branch.
 **What it changes.** The install is one pull request you review: about 50 files (the CLI, the
 checks, the skill and subagents, a CI workflow) and one line in `CLAUDE.md`. The hero's memory
 never touches your code branches: it lives on its own `heroes` branch, which is never merged, and
-comes with you to any clone. Two things do reach your own work: the deny list in
-`.claude/settings.json` (force-push, pushing to `main`, `gh pr create` and the like) applies to
-every Claude Code session in the repo, and in a clone where a hero has booted, every commit runs
-the housekeeping checks and a push to `main` is refused. [AI.md](AI.md) has the full list and
-how to take it out; to try it first, install it in a throwaway repo.
+comes with you to any clone. The hero's rules hold the hero, not you: while a hero runs in a
+clone, Claude Code there can't force-push, push to `main`, delete branches or merge, and its
+commits run the housekeeping checks. Your own commits and pushes, your other Claude Code sessions
+and your own git hooks work as before. [AI.md](AI.md) has the full list and how to take it out;
+to try it first, install it in a throwaway repo.
 
 To run the install yourself instead, run `npx github:joshuawwbrown/hero-factory install` in the
 repository, commit the files it lists and merge them through a pull request.
@@ -136,9 +136,9 @@ checks/local/<stage>/        yours: kit updates never touch them
 .claude/skills/hero/         the skill: boot, turns, the inbox, flush
 .claude/agents/              researcher, writer, reviewer
 playbooks/change.md          the worked example the hero follows and adapts
-.claude/settings.json        hooks, the CLI's allow rule, the deny list
+.claude/settings.json        hooks and the CLI's allow rule
 hero-factory.yaml            yours: models per role, linters, checks to turn off
-.githooks/                   pre-commit runs the checks; pre-push refuses main
+.githooks/                   while a hero runs: checks its commits, refuses its pushes to main
 .github/workflows/hero-factory.yml   the same checks on every pull request
 ```
 

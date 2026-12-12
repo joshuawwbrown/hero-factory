@@ -1,3 +1,8 @@
 #!/bin/sh
-# hero-factory: run the housekeeping checks on what is being committed.
+# hero-factory: while a hero runs in this clone, check what Claude Code commits.
+# Your own commits aren't touched, and your hook in .git/hooks still runs first.
+own="$(git rev-parse --git-common-dir)/hooks/pre-commit"
+if [ -x "$own" ]; then "$own" "$@" || exit $?; fi
+[ -n "$CLAUDECODE" ] || exit 0
+grep -qs '"hero"' .hero-factory/local.json && node tools/hero-factory.ts hook active >/dev/null 2>&1 || exit 0
 exec node tools/hero-factory.ts check pr --staged

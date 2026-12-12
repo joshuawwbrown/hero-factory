@@ -171,14 +171,14 @@ export const COMMANDS: Command[] = [
   },
   {
     name: 'hook',
-    usage: 'hook <prompt|stop|pre-agent|session-end>',
+    usage: 'hook <prompt|stop|pre-agent|pre-bash|session-end|active>',
     does: 'Claude Code hook handlers (wired up in .claude/settings.json); read the hook input on stdin',
     run: (argv) => {
       let root: string;
       try {
         root = repoRoot(process.env.CLAUDE_PROJECT_DIR || process.cwd());
       } catch {
-        return { out: '', code: 0 };
+        return { out: '', code: argv[0] === 'active' ? 1 : 0 }; // outside a repo: no hero, nothing to gate
       }
       return runHook(root, argv[0] ?? '');
     },

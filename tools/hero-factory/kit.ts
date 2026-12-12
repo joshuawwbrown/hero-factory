@@ -26,10 +26,25 @@ export const RULES_IN_INSTALLED_REPO = 'HERO-FACTORY.md';
 
 type Settings = Record<string, any>;
 
-/** Add the kit's permissions and hooks to a settings object, without removing anything. */
+/** The deny rules earlier kits put in settings.json. They held every session in the repo to the
+ *  hero's rules; the pre-bash hook now applies them to hero sessions only, so update takes them out. */
+export const RETIRED_DENY = [
+  'Bash(git push --force *)', 'Bash(git push -f *)', 'Bash(git push --force-with-lease *)',
+  'Bash(git push origin main)', 'Bash(git push origin main *)', 'Bash(git push origin HEAD:main)',
+  'Bash(git push origin HEAD:main *)', 'Bash(git push origin main:main)', 'Bash(git push origin main:main *)',
+  'Bash(git push -u origin main)', 'Bash(git push -u origin main *)', 'Bash(git push origin HEAD:refs/heads/main)',
+  'Bash(git push origin --delete *)', 'Bash(git push --delete *)', 'Bash(git branch -D *)', 'Bash(git reset --hard *)',
+  'Bash(gh pr create *)', 'Bash(gh pr merge *)', 'Bash(gh repo delete *)', 'Bash(npm publish *)',
+];
+
+/** Add the kit's permissions and hooks to a settings object. Removes nothing but RETIRED_DENY. */
 export function mergeSettings(cur: Settings, kit: Settings): Settings {
   const out: Settings = structuredClone(cur);
   out.permissions ??= {};
+  if (Array.isArray(out.permissions.deny)) {
+    out.permissions.deny = out.permissions.deny.filter((r: string) => !RETIRED_DENY.includes(r));
+    if (!out.permissions.deny.length) delete out.permissions.deny;
+  }
   for (const k of ['allow', 'deny', 'ask'] as const) {
     const add: string[] = kit.permissions?.[k] ?? [];
     if (!add.length) continue;
@@ -180,7 +195,7 @@ export function cmdInit(root: string): string {
   const [maj, min] = process.versions.node.split('.').map(Number);
   if (maj < 22 || (maj === 22 && min < 18)) out.push(`! Node ${process.versions.node}: hero-factory needs 22.18 or later (TypeScript runs as is from 22.18).`);
   const hooks = g.ensureHooks(root, { evenWithoutDir: true });
-  if (hooks.on) out.push('Git hooks on (core.hooksPath = .githooks): pre-commit runs check pr on staged files; pre-push refuses pushes to main.');
+  if (hooks.on) out.push('Git hooks on (core.hooksPath = .githooks). They act only on Claude Code commits and pushes while a hero runs here: pre-commit runs check pr on staged files, pre-push refuses main. Your own commits and your hooks in .git/hooks run as before.');
   else if (hooks.message) out.push(`! ${hooks.message}`);
   // the heroes branch: created on first use, but make it now so it is visible
   const fp = g.fetchHeroes(root);
@@ -207,7 +222,7 @@ export function cmdInit(root: string): string {
   // a settings link only for a remote that is plainly GitHub's
   const slug = /github\.com[:/]/.test(g.git(root, ['remote', 'get-url', 'origin']).stdout) ? g.originSlug(root) : null;
   out.push('', 'Only you can do these (once):');
-  out.push(`  - Protect main${slug ? `: https://github.com/${slug}/settings/branches` : ''}. Require a pull request and the "hero-factory check" status. (GitHub offers this on public repos, and on private repos with a paid plan. Without it, the deny list in .claude/settings.json is the only guard.)`);
+  out.push(`  - Protect main${slug ? `: https://github.com/${slug}/settings/branches` : ''}. Require a pull request and the "hero-factory check" status. (GitHub offers this on public repos, and on private repos with a paid plan. Without it, the hero's own gates are the only guard.)`);
   out.push('  - In Claude Code on the web, open this repo on its own (one repository per session), so its hooks and permissions load.');
   out.push('', `Then: ${skillName(root)} new <id>: <mission>`);
   return out.join('\n');
