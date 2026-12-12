@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { world, hf, git, KIT } from './helpers.ts';
+import { world, hf, git, sh, KIT } from './helpers.ts';
 
 function booted(opts = { checks: false }) {
   const { clones, origin, top } = world(1, opts);
@@ -164,7 +164,8 @@ test('install: copies the kit, merges settings, keeps the repo\'s AGENTS.md and 
   const s = JSON.parse(readFileSync(join(app, '.claude/settings.json'), 'utf8'));
   assert.deepEqual(s.permissions.allow, ['Bash(make test)', 'Bash(node tools/hero-factory.ts *)', 'Bash(npx hero-factory *)']);
   assert.equal(s.hooks.Stop.length, 2);
-  assert.ok(s.permissions.deny.includes('Bash(gh pr create *)'));
+  assert.equal(s.permissions.deny, undefined, 'the hero-only denies are a hook now, not settings for every session');
+  assert.ok(s.hooks.PreToolUse.some((g: any) => g.matcher === 'Bash' && /hook pre-bash/.test(g.hooks[0].command)));
   assert.match(readFileSync(join(app, '.gitignore'), 'utf8'), /^\/missions\/$/m);
   assert.doesNotMatch(readFileSync(join(app, '.gitignore'), 'utf8'), /!\/missions/);
   hf(app, ['install', app]);
@@ -319,4 +320,72 @@ test('A request can be answered as declined', () => {
   const r = hf(c, ['answer', 'h1', 'R-001', '--answer', 'declined', '--words', 'no, not yet']);
   assert.match(r.out, /R-001 marked declined/);
   assert.match(readFileSync(join(c, 'missions/h1/inbox/R-001.yaml'), 'utf8'), /answer: declined/);
+});
+
+test('pre-bash hook: no hold on ordinary sessions; while a hero runs, the human\'s acts are refused', () => {
+  const { clones } = world(1);
+  const c = clones[0];
+  const bash = (command: string) => hook(c, 'pre-bash', { tool_input: { command } }).out;
+  assert.equal(bash('git push --force origin main'), '', 'no hero here: nothing is gated');
+  assert.equal(hf(c, ['new', 'h1', 'mission', '--done-when', 'done']).status, 0);
+  assert.equal(hf(c, ['boot', 'h1', '--request', 'x']).status, 0);
+  for (const cmd of ['git push --force origin x', 'git push -f origin x', 'git push origin +x', 'git push origin main', 'git push -u origin HEAD:main',
+    'git push origin --delete x', 'git branch -D x', 'git reset --hard HEAD~1', 'cd sub && gh pr create --title t', 'gh pr merge 3',
+    'gh api -X PUT repos/o/r/pulls/3/merge', 'FOO=1 npm publish', 'gh repo delete o/r']) {
+    const r = bash(cmd);
+    assert.ok(r, cmd);
+    assert.equal(JSON.parse(r).hookSpecificOutput.permissionDecision, 'deny', cmd);
+    assert.match(JSON.parse(r).hookSpecificOutput.permissionDecisionReason, /Hero h1 is running in this clone/);
+  }
+  for (const cmd of ['git push -u origin docs/x', 'git push origin maintenance', 'git status', 'git branch -d merged', 'gh pr view 3', 'npm test'])
+    assert.equal(bash(cmd), '', cmd);
+  assert.equal(hf(c, ['flush', 'h1']).status, 0);
+  assert.equal(bash('git push --force origin x'), '', 'flushed: the clone is ordinary again');
+});
+
+test('git hooks: only Claude Code commits and pushes while a hero runs; the clone\'s own hooks still run', () => {
+  const { clones } = world(1, { checks: true });
+  const c = clones[0];
+  cpSync(join(KIT, '.githooks'), join(c, '.githooks'), { recursive: true });
+  const commit = (name: string, env: object) => {
+    writeFileSync(join(c, name), 'a\n<<<<<<< HEAD\nb\n');
+    git(c, 'add', name);
+    return sh(c, 'git', ['commit', '-q', '-m', name], env);
+  };
+  const push = (env: object) => sh(c, 'git', ['push', '-q', 'origin', 'HEAD:main'], env);
+  assert.equal(hf(c, ['new', 'h1', 'mission', '--done-when', 'done']).status, 0);
+  assert.equal(hf(c, ['boot', 'h1', '--request', 'x']).status, 0);
+  assert.equal(git(c, 'config', 'core.hooksPath'), '.githooks');
+  assert.equal(commit('a.txt', { CLAUDECODE: '' }).status, 0, 'the human\'s own commit is not checked');
+  assert.equal(push({ CLAUDECODE: '' }).status, 0, 'the human may push to main');
+  const r = commit('b.txt', { CLAUDECODE: '1' });
+  assert.notEqual(r.status, 0, 'a commit from Claude Code while the hero runs is checked');
+  assert.match(r.out + r.err, /merge/);
+  git(c, 'reset', '-q', 'HEAD');
+  rmSync(join(c, 'b.txt'));
+  writeFileSync(join(c, 'ok.txt'), 'ok\n');
+  git(c, 'add', 'ok.txt');
+  assert.equal(sh(c, 'git', ['commit', '-q', '-m', 'ok'], { CLAUDECODE: '' }).status, 0);
+  const p = push({ CLAUDECODE: '1' });
+  assert.notEqual(p.status, 0);
+  assert.match(p.err, /hero h1 is running here, so no push to main/);
+  assert.equal(hf(c, ['flush', 'h1']).status, 0);
+  assert.equal(commit('c.txt', { CLAUDECODE: '1' }).status, 0, 'no hero: Claude Code\'s commits are ordinary too');
+  // the clone's own hook in .git/hooks still runs first
+  const own = join(c, '.git', 'hooks', 'pre-commit');
+  writeFileSync(own, '#!/bin/sh\necho own hook ran >&2\nexit 1\n');
+  chmodSync(own, 0o755);
+  const o = commit('d.txt', { CLAUDECODE: '' });
+  assert.notEqual(o.status, 0);
+  assert.match(o.err, /own hook ran/);
+});
+
+test('install over an older kit takes out the old deny rules and keeps the repo\'s own', () => {
+  const app = appRepo();
+  const p = join(app, '.claude/settings.json');
+  const cur = JSON.parse(readFileSync(p, 'utf8'));
+  cur.permissions.deny = ['Bash(rm -rf *)', 'Bash(gh pr create *)', 'Bash(git reset --hard *)'];
+  writeFileSync(p, JSON.stringify(cur));
+  assert.equal(hf(app, ['install', app]).status, 0);
+  assert.deepEqual(JSON.parse(readFileSync(p, 'utf8')).permissions.deny, ['Bash(rm -rf *)']);
 });

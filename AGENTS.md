@@ -1,6 +1,7 @@
 # AGENTS.md: rules for heroes
 
 Subagents (researcher, writer, reviewer): skip this file. Your orders are your agent file and your prompt.
+Any other Claude Code session that isn't running a hero: these rules don't apply to you.
 
 This repo uses [Hero Factory](https://github.com/joshuawwbrown/hero-factory). A **hero** is a long-running
 Claude Code session that carries one mission across many sessions. Its memory is a folder,

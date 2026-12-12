@@ -239,11 +239,12 @@ export function ensureHooks(root: string, o: { evenWithoutDir?: boolean } = {}):
   if (current === '.githooks') return { on: true, message: null };
   if (current) return { on: false, message: `core.hooksPath is ${current}, not .githooks: the kit's pre-commit and pre-push hooks are not running here. Call .githooks/pre-commit and .githooks/pre-push from your own hooks.` };
   if (!o.evenWithoutDir && !existsSync(join(root, '.githooks'))) return { on: false, message: null };
-  // hooks already in .git/hooks stop running once core.hooksPath points elsewhere: say so
+  // .githooks/pre-commit and pre-push call the clone's own hooks in .git/hooks first; any others stop running: say so
   const gitHooks = join(gitOk(root, ['rev-parse', '--git-common-dir']).trim(), 'hooks');
   const own = existsSync(join(root, gitHooks)) || existsSync(gitHooks) ? readdirSync(existsSync(gitHooks) ? gitHooks : join(root, gitHooks)).filter((f) => !f.endsWith('.sample')) : [];
+  const lost = own.filter((f) => f !== 'pre-commit' && f !== 'pre-push');
   git(root, ['config', 'core.hooksPath', '.githooks']);
-  return { on: true, message: `Turned on the git hooks for this clone (core.hooksPath = .githooks).${own.length ? ` Your own hooks in .git/hooks (${own.join(', ')}) no longer run: call them from .githooks/ if you need them.` : ''}` };
+  return { on: true, message: `Turned on the git hooks for this clone (core.hooksPath = .githooks). They act only while a hero runs here, on Claude Code's commits and pushes.${lost.length ? ` Your hooks in .git/hooks other than pre-commit and pre-push (${lost.join(', ')}) no longer run: call them from .githooks/ if you need them.` : ''}` };
 }
 
 /** Scrub secrets and personal contact data from a hero's records before they are committed. */

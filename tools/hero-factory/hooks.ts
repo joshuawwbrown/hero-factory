@@ -151,6 +151,46 @@ export function hookPreAgent(root: string, input: Record<string, any>): HookOut 
   return deny(`No current ${stage} receipt for ${wd.slice(root.length + 1)}: ${st.why}.${run}`);
 }
 
+/** The hero holding the lease in this clone, or null. Hero-only rules apply only while there is one. */
+export function activeHero(root: string): string | null {
+  const l = readLocal(root);
+  return l.session && ourSession(root, l.session.hero) ? l.session.hero : null;
+}
+
+/** Commands a hero leaves to the human. Ordinary sessions in the repo aren't held to these. */
+export const HERO_DENY: { re: RegExp; what: string }[] = [
+  { re: /^git\s+push\b.*\s(--force(-with-lease)?|-f)(=|\s|$)/, what: 'force-pushing' },
+  { re: /^git\s+push\b.*\s\+\S/, what: 'force-pushing' },
+  { re: /^git\s+push\b.*\s(--delete|-d)(\s|$)/, what: 'deleting a branch' },
+  { re: /^git\s+push\b.*\s:\S/, what: 'deleting a branch' },
+  { re: /^git\s+push\b.*\s(\S*:)?(refs\/heads\/)?(main|master)(\s|$)/, what: 'pushing to main' },
+  { re: /^git\s+branch\b.*\s(-D|--delete\s+--force|--force\s+--delete)(\s|$)/, what: 'deleting a branch' },
+  { re: /^git\s+reset\b.*\s--hard(\s|$)/, what: 'git reset --hard' },
+  { re: /^gh\s+pr\s+(create|merge)\b/, what: 'gh pr create or merge (a hero opens pull requests with hero-factory pr, and never merges)' },
+  { re: /^gh\s+api\b.*\/pulls\/\d+\/merge\b/, what: 'merging a pull request' },
+  { re: /^gh\s+repo\s+delete\b/, what: 'deleting a repository' },
+  { re: /^npm\s+publish\b/, what: 'publishing to npm' },
+];
+
+/** Which hero-only rule a shell command breaks, if any. Each part of a compound command is checked. */
+export function heroDenied(command: string): string | null {
+  for (let part of command.split(/&&|\|\||[;|\n]/)) {
+    part = part.trim().replace(/^(\w+=\S*\s+)+/, '').replace(/^(sudo|command|exec)\s+/, '');
+    const hit = HERO_DENY.find((d) => d.re.test(part));
+    if (hit) return hit.what;
+  }
+  return null;
+}
+
+/** PreToolUse(Bash): while a hero runs in this clone, refuse the acts that are the human's. */
+export function hookPreBash(root: string, input: Record<string, any>): HookOut {
+  const hero = activeHero(root);
+  if (!hero) return allow;
+  const what = heroDenied(String(input.tool_input?.command ?? ''));
+  if (!what) return allow;
+  return deny(`Hero ${hero} is running in this clone, and ${what} is the human's to do. Ask in chat, or file a request: node tools/hero-factory.ts ask ${hero} --kind request ...`);
+}
+
 function deny(reason: string): HookOut {
   return { out: JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } }), code: 0 };
 }
@@ -175,6 +215,11 @@ export function readStdin(): Record<string, any> {
 }
 
 export function runHook(root: string, event: string): HookOut {
+  // for the git hooks: prints the hero holding the lease here and exits 0, else exits 1 (reads no stdin)
+  if (event === 'active') {
+    const hero = activeHero(root);
+    return hero ? { out: hero, code: 0 } : { out: '', code: 1 };
+  }
   const input = readStdin();
   const log = process.env.HERO_FACTORY_HOOK_LOG;
   if (log) {
@@ -189,6 +234,8 @@ export function runHook(root: string, event: string): HookOut {
       return hookStop(root, input);
     case 'pre-agent':
       return hookPreAgent(root, input);
+    case 'pre-bash':
+      return hookPreBash(root, input);
     case 'session-end':
       return hookSessionEnd(root);
   }

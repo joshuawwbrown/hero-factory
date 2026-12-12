@@ -36,32 +36,37 @@ It adds about 50 files (about 400 KB):
 | `playbooks/change.md` | the steps for one change |
 | `AGENTS.md` | the rules a hero follows |
 | `CLAUDE.md` | one line added: `@AGENTS.md` |
-| `.claude/settings.json` | merged in: an allow rule for the CLI, a deny list, four hooks |
-| `.githooks/` | a pre-commit and a pre-push hook (off until a hero boots, below) |
+| `.claude/settings.json` | merged in: an allow rule for the CLI and five hooks |
+| `.githooks/` | a pre-commit and a pre-push hook that act only while a hero runs (below) |
 | `.github/workflows/hero-factory.yml` | runs the checks on every pull request |
 | `hero-factory.yaml` | the person's settings: models per role, linters, checks to turn off |
 | `.gitignore` | three lines: `node_modules/`, `.hero-factory/`, `/missions/` |
 
-**What reaches every Claude Code session in the repo, hero or not:**
+**Ordinary work is left alone.** The hero's rules hold the hero, not the person:
 
-- The **deny list** in `.claude/settings.json`: force-push, pushing to `main`, deleting branches,
-  `git reset --hard`, `gh pr create`, `gh pr merge`, `gh repo delete` and `npm publish`. An
-  ordinary session that would run one of these gets refused, and the person runs it themselves.
-  They can edit the list.
-- The **hooks** run on every prompt and every stop, but do nothing unless a hero is running in that
-  clone. The prompt hook notes the time in `.hero-factory/`, which git ignores.
-- The `@AGENTS.md` line in `CLAUDE.md`, so every session reads the hero rules.
+- The **hooks** in `.claude/settings.json` run in every session but do nothing unless a hero is
+  running in that clone. (The prompt hook notes the time in `.hero-factory/`, which git ignores.)
+- `CLAUDE.md` imports the hero rules, which say at the top that they apply only to hero sessions.
+- The person's own commits and pushes are never checked or refused, and the clone's own hooks in
+  `.git/hooks/pre-commit` and `pre-push` still run.
 
-**What happens when the first hero boots in a clone:**
+**While a hero runs in a clone** (from its boot until it flushes):
+
+- Claude Code there can't force-push, push to `main`, delete branches, run `git reset --hard`,
+  open or merge pull requests with `gh` (the hero opens them with `hero-factory pr`), or publish to
+  npm. These are refused by a `PreToolUse` hook, and the hero asks the person instead.
+- Claude Code's commits run the housekeeping checks (secrets, merge markers and similar), and its
+  pushes to `main` or `master` are refused, by the git hooks.
+
+**When the first hero boots in a clone:**
 
 - It creates the `heroes` branch and pushes to it on every turn. All of the hero's memory lives
   there (`missions/<id>/`). Nothing on that branch is ever merged into `main`, and code branches
   never carry `missions/`.
-- It turns on the git hooks in that clone (`core.hooksPath = .githooks`). From then on, in that
-  clone, **every commit, the person's own included,** runs the housekeeping checks (secrets, merge
-  markers and similar), and **a push to `main` or `master` is refused**
-  (`HERO_FACTORY_ALLOW_MAIN=1 git push ...` overrides it). If the clone already set its own
-  `core.hooksPath`, the kit leaves it alone and says so.
+- It points the clone's git hooks at `.githooks` (`core.hooksPath`). Those call the clone's own
+  `pre-commit` and `pre-push` first; any other hook in `.git/hooks` stops running, and the boot
+  says which. If the clone already set its own `core.hooksPath`, the kit leaves it alone and says
+  so.
 - A turn's push to `heroes` triggers any CI that runs on every push.
 
 **What it never does:** merge, push to `main`, rewrite history, send anything anywhere but the
@@ -73,10 +78,10 @@ repository's own remote, or run any hosted service. There is no account and no d
 hero's notes. Code changes go on their own branches and reach `main` only through a pull request
 the person merges. The install itself is a pull request too.
 
-**"Will it mess with my flow?"** Look at the section above and say what applies: the deny list
-in every session, and the pre-commit and pre-push hooks in any clone where a hero has booted. If
-the person pushes straight to `main` or commits often in a clone they'll also run heroes in, tell
-them.
+**"Will it mess with my flow?"** No: the limits apply only to Claude Code while a hero runs in
+that clone. Their own commits, pushes and ordinary Claude Code sessions work as before. Two things
+to mention if they apply: CI that runs on every push (each turn pushes to `heroes`), and hooks in
+`.git/hooks` other than `pre-commit` and `pre-push`, which stop running once a hero boots.
 
 **"Can I try it without touching my main repo?"** Yes: install it in a throwaway repo or a copy,
 start a hero on a small task and look at the `heroes` branch afterwards.
@@ -107,12 +112,13 @@ Look before you answer, and tell them what you find:
 
 - Does it already have a skill called `hero`? Then install with `--skill hero-factory`.
 - Is `core.hooksPath` already set, or does it use a hook manager (husky, lefthook, pre-commit)?
-  The kit won't take over; they would call `.githooks/pre-commit` and `.githooks/pre-push` from
-  their own hooks.
+  The kit won't take over; to hold heroes to the git checks, they would call
+  `.githooks/pre-commit` and `.githooks/pre-push` from their own hooks.
+- Are there hooks in `.git/hooks` other than `pre-commit` and `pre-push`? They stop running once
+  a hero boots in that clone, unless called from `.githooks/`.
 - Does CI run on every push, to any branch? Suggest filtering it to code branches, or each turn
   starts a CI run.
 - Is the repository public? Then the `heroes` branch is public.
-- Do they push straight to `main`? The pre-push hook will refuse that in clones where a hero runs.
 - Is Node 22.18 or later available? The CLI needs it.
 
 ## How to install, if they want to
