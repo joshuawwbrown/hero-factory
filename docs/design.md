@@ -1,6 +1,6 @@
 # Design
 
-How Hero Factory works and why it is built this way. The [README](../README.md) shows it running;
+How Hero Factory works and why it is built this way. The [guide](../GUIDE.md) shows it running;
 this page is for someone deciding whether to trust it, change it or build their own.
 
 ## The problem

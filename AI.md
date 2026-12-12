@@ -125,7 +125,8 @@ repository (`README.md`).
 
 ## Related files
 
-- [README.md](README.md): overview and a recorded two-session run
+- [README.md](README.md): the quick start
+- [GUIDE.md](GUIDE.md): the full guide, with a recorded two-session run
 - [AGENTS.md](AGENTS.md): the hero's rules
 - [.claude/skills/hero/SKILL.md](.claude/skills/hero/SKILL.md): how a hero runs
 - [docs/design.md](docs/design.md): the design
