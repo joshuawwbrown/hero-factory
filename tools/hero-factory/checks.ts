@@ -155,6 +155,32 @@ export function cmdCheck(root: string, stage: string, o: { task?: string; base?:
     const need = st === 'spec' ? 'spec.yaml' : 'review.yaml';
     if (!existsSync(join(wd, need))) throw new UserError(`no ${need} in ${relative(root, wd)} yet; write it with node tools/hero-factory.ts put`);
   }
+  const partial = !!(o.paths?.length || o.staged);
+  const track = !!wd && !o.noReceipt && !partial; // only then does a run write or clear a receipt
+  try {
+    return runStage(root, st, wd, o, partial, track);
+  } catch (e) {
+    // an attempt that died after the stage was valid vouches for nothing: clear a receipt for this same change
+    if (track) dropReceipt(root, wd!, st, o.base);
+    throw e;
+  }
+}
+
+/** Remove the stage's receipt when it is for the change as it is now (or when that cannot be told). */
+function dropReceipt(root: string, wd: string, st: Stage, given?: string): void {
+  const rp = join(wd, 'receipts', `${st}.yaml`);
+  try {
+    const prev = tryRead(rp, 'receipt/1');
+    if (!prev) return;
+    const shas = stageShas(root, wd, st, given ?? mergeBase(root));
+    if (prev.input_sha !== shas.input || prev.output_sha !== shas.output) return; // a receipt for other work stays
+  } catch {
+    /* could not hash: do not leave a receipt we cannot vouch for */
+  }
+  rmSync(rp, { force: true });
+}
+
+function runStage(root: string, st: Stage, wd: string | null, o: { task?: string; base?: string; paths?: string[]; staged?: boolean; noReceipt?: boolean }, partial: boolean, track: boolean): CheckResult {
   const base = o.base ?? mergeBase(root);
   const paths = o.paths?.length ? o.paths : stagePaths(root, st, wd, base, !!o.staged);
   const checks = listChecks(root, st);
@@ -168,7 +194,7 @@ export function cmdCheck(root: string, stage: string, o: { task?: string; base?:
     const w = waivers.find((x: Rec) => x.check === r.id);
     if (!w) continue;
     let used = false;
-    for (const f of r.findings) if (f.severity === 'fail') ((f.severity = 'waived'), (used = true));
+    for (const f of r.findings) if (f.severity === 'fail' && f.class !== 'broken-check') ((f.severity = 'waived'), (used = true));
     if (used) usedWaivers.push({ check: w.check, words: w.words, at: w.at });
   }
   const all = runs.flatMap((r) => r.findings);
@@ -178,7 +204,7 @@ export function cmdCheck(root: string, stage: string, o: { task?: string; base?:
   for (const f of all) lines.push(`  ${f.severity.toUpperCase().padEnd(6)} ${f.check}${f.file ? ` ${f.file}${f.line ? ':' + f.line : ''}` : ''} [${f.class}] ${f.message}`);
   const ok = fails.length === 0;
   lines.push(ok ? `PASS (${warns.length} warning(s)${usedWaivers.length ? `, ${usedWaivers.length} waived` : ''})` : `FAIL: ${fails.length} failure(s), ${warns.length} warning(s)`);
-  if (ok && wd && !o.noReceipt) {
+  if (ok && track && wd) {
     const shas = stageShas(root, wd, st, base);
     mkdirSync(join(wd, 'receipts'), { recursive: true });
     writeRecord(join(wd, 'receipts', `${st}.yaml`), {
@@ -194,13 +220,8 @@ export function cmdCheck(root: string, stage: string, o: { task?: string; base?:
     lines.push(`Receipt: ${relative(root, join(wd, 'receipts', `${st}.yaml`))}`);
     if (st === 'review') lines.push(recordFindings(root, wd));
   }
-  if (!ok && wd && !o.noReceipt) {
-    // a pass recorded for this same change is no longer true; a receipt for other work stays
-    const rp = join(wd, 'receipts', `${st}.yaml`);
-    const prev = tryRead(rp, 'receipt/1');
-    const shas = stageShas(root, wd, st, base);
-    if (prev && prev.input_sha === shas.input && prev.output_sha === shas.output) rmSync(rp);
-  }
+  if (!ok && track) dropReceipt(root, wd!, st, o.base ?? base); // a pass recorded for this same change is no longer true
+  if (partial) lines.push(`No receipt: this run checked ${o.paths?.length ? 'explicit paths' : 'staged files'} only, not the whole stage.`);
   if (!ok) lines.push(wd ? `Fix what failed and run the check again. If a check is wrong in this case, ask the human, then: node tools/hero-factory.ts waive ${relative(root, wd)} <check> --words "<their words>"` : 'Fix what failed and try again.');
   return { ok, report: lines.join('\n'), runs };
 }

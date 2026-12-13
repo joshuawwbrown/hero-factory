@@ -2,13 +2,14 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
-import { existsSync, mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import YAML from 'yaml';
 import { prBody } from '../tools/hero-factory/pr.ts';
 import { validate } from '../tools/hero-factory/schemas.ts';
 import { parseArgs, now } from '../tools/hero-factory/util.ts';
-import { KIT, world, hf } from './helpers.ts';
+import { materialize } from '../tools/hero-factory/git.ts';
+import { KIT, world, hf, git, sh } from './helpers.ts';
 
 test('validate: the filled examples from the formats pass; mistakes are named', () => {
   assert.deepEqual(validate({ schema: 'hero/1', id: 'launch-docs', mission: 'm', done_when: null, status: 'active', started: '2026-12-08T10:02-07:00', repos: ['owner/app'] }), []);
@@ -82,4 +83,34 @@ test('prBody: reviewer model line, same-model note by family, and the Opened/Pre
   assert.doesNotMatch(body({}), /same-model/);
   assert.match(body({ model: 'fable' }, false), /_Opened by `hero-factory pr`/);
   assert.match(body({ model: 'fable' }, true), /_Prepared by `hero-factory pr`/);
+});
+
+test('materialize writes aside and swaps: a blob that cannot be read leaves the old folder as it was', () => {
+  const { clones } = world(1);
+  const c = clones[0];
+  assert.equal(hf(c, ['new', 'h', 'mission', '--done-when', 'done']).status, 0);
+  const good = git(c, 'rev-parse', 'heroes');
+  const before = readFileSync(join(c, 'missions/h/hero.yaml'), 'utf8');
+  writeFileSync(join(c, 'missions/h/stale.txt'), 'only here\n');
+  // a commit whose tree names a blob that is not in the repo
+  const bogus = '1'.repeat(good.length);
+  const sub = sh(c, 'git', ['mktree', '--missing'], {}, `100644 blob ${bogus}\tfoo.txt\n`).out.trim();
+  const mid = sh(c, 'git', ['mktree'], {}, `040000 tree ${sub}\th\n`).out.trim();
+  const top = sh(c, 'git', ['mktree'], {}, `040000 tree ${mid}\tmissions\n`).out.trim();
+  const bad = git(c, 'commit-tree', top, '-m', 'broken');
+  assert.throws(() => materialize(c, bad, 'h'), /could not read missions\/h\/foo\.txt/);
+  assert.equal(readFileSync(join(c, 'missions/h/hero.yaml'), 'utf8'), before);
+  assert.ok(existsSync(join(c, 'missions/h/stale.txt')));
+  assert.deepEqual(readdirSync(join(c, 'missions')), ['h'], 'no temp folder is left behind');
+  // a good commit replaces the folder, and nothing is left beside it
+  materialize(c, good, 'h');
+  assert.ok(!existsSync(join(c, 'missions/h/stale.txt')));
+  assert.equal(readFileSync(join(c, 'missions/h/hero.yaml'), 'utf8'), before);
+  assert.deepEqual(readdirSync(join(c, 'missions')), ['h']);
+  // hidden and conflict folders are never heroes
+  for (const d of ['.h.restore-1', '.h.old-1', 'h.conflict-20260101000000']) {
+    mkdirSync(join(c, 'missions', d));
+    writeFileSync(join(c, 'missions', d, 'hero.yaml'), before);
+  }
+  assert.equal(hf(c, ['list']).out.trim().split('\n').length, 1);
 });

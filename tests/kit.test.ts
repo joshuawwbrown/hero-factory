@@ -542,3 +542,50 @@ test('update removes the files kit.yaml lists as retired, and only those', () =>
   assert.equal(git(app, 'diff', '--name-status', '--diff-filter=D', `main...${branch}`), 'D\tchecks/pr/old.ts');
   for (const f of ['checks/pr/ours.sh', 'checks/local/pr/mine.sh']) assert.equal(sh(app, 'git', ['cat-file', '-e', `${branch}:${f}`]).status, 0, f);
 });
+
+test('hooks act only for the Claude session that runs the hero: another session in the folder is ignored', () => {
+  const { c, origin } = booted();
+  const local = () => JSON.parse(readFileSync(join(c, '.hero-factory/local.json'), 'utf8'));
+  assert.equal(local().session.claude, null);
+  // an old-style call without a session id leaves it unbound
+  assert.equal(hook(c, 'stop', {}).out, '');
+  assert.equal(local().session.claude, null);
+  // the first Stop binds it
+  assert.equal(hook(c, 'stop', { session_id: 'A' }).out, '');
+  assert.equal(local().session.claude, 'A');
+  hook(c, 'prompt', { session_id: 'A', prompt: 'go' }, { HERO_FACTORY_NOW: '2030-01-01T10:00:00Z' });
+  const promptAt = local().last_prompt;
+  // another Claude session: its prompt, stop and end change nothing
+  hook(c, 'prompt', { session_id: 'B', prompt: 'hello' }, { HERO_FACTORY_NOW: '2030-01-01T11:00:00Z' });
+  assert.equal(local().last_prompt, promptAt);
+  assert.equal(hook(c, 'stop', { session_id: 'B' }).out, '', 'B is not told to record a turn');
+  assert.equal(local().session.claude, 'A');
+  hook(c, 'session-end', { session_id: 'B' });
+  assert.match(git(origin, 'show', 'heroes:missions/h1/lease.yaml'), /released: null/);
+  assert.ok(local().session);
+  // the bound session still works
+  assert.equal(JSON.parse(hook(c, 'stop', { session_id: 'A' }).out).decision, 'block');
+  hook(c, 'session-end', { session_id: 'A' });
+  assert.match(git(origin, 'show', 'heroes:missions/h1/journal/S-0001.yaml'), /closed_as: flushed/);
+  // a fresh boot binds nothing until its own Stop
+  assert.equal(hf(c, ['boot', 'h1', '--request', 'again']).status, 0);
+  assert.equal(local().session.claude, null);
+});
+
+test('init warns when the repo is public, and only then; a failing gh or offline says nothing', () => {
+  const gh = (top: string, name: string, body: string) => {
+    const p = join(top, name);
+    writeFileSync(p, `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+    return p;
+  };
+  const run = (body: string, more = {}) => {
+    const { clones, top } = world(1);
+    return hf(clones[0], ['init'], { HERO_FACTORY_GH: gh(top, 'gh', body), HERO_FACTORY_REPO: 'o/r', ...more });
+  };
+  const pub = run('echo false');
+  assert.equal(pub.status, 0, pub.err);
+  assert.match(pub.out, /! This repo is public, so the heroes branch is public too: .*Use a private repo if that matters\./);
+  assert.doesNotMatch(run('echo true').out, /This repo is public/);
+  assert.doesNotMatch(run('exit 1').out, /This repo is public/);
+  assert.doesNotMatch(run('echo false', { HERO_FACTORY_OFFLINE: '1' }).out, /This repo is public/);
+});

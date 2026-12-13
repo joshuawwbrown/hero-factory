@@ -1,6 +1,6 @@
 // GitHub through its REST API only (`gh api`), because some environments refuse `gh pr`.
 import { run } from './util.ts';
-import { originSlug } from './git.ts';
+import { offline, originSlug } from './git.ts';
 
 function gh(args: string[], input?: string) {
   const bin = process.env.HERO_FACTORY_GH || 'gh';
@@ -36,4 +36,20 @@ export function createPr(root: string, o: { title: string; head: string; base: s
   const readBack = back.status === 0;
   const got = readBack ? JSON.parse(back.stdout) : pr;
   return { number: got.number, url: got.html_url, body: got.body ?? '', readBack };
+}
+
+/** 'public' or 'private' as GitHub says, or null when it cannot be told (any error). */
+export function repoVisibility(root: string): 'public' | 'private' | null {
+  const slug = originSlug(root);
+  if (!slug) return null;
+  const r = gh(['api', `repos/${slug}`, '--jq', '.private']);
+  if (r.status !== 0) return null;
+  const t = r.stdout.trim();
+  return t === 'false' ? 'public' : t === 'true' ? 'private' : null;
+}
+
+/** The warning for a public repo, else null. Never asks offline; never blocks. */
+export function publicWarning(root: string): string | null {
+  if (offline() || !originSlug(root) || repoVisibility(root) !== 'public') return null;
+  return '! This repo is public, so the heroes branch is public too: the hero\'s records (including the human\'s words, quoted as written) can be read by anyone. Secrets and contact details are scrubbed before each push. Use a private repo if that matters.';
 }

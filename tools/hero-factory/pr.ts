@@ -22,13 +22,17 @@ export function cmdPr(root: string, o: { task: string; title: string; what: stri
   const base = g.mergeBase(root, baseRef);
   const problems = prProblems(root, wd, base);
   if (problems.length) throw new UserError(`not ready for a PR:\n  - ${problems.join('\n  - ')}`);
+  const head = g.gitOk(root, ['rev-parse', 'HEAD']).trim();
   const res = cmdCheck(root, 'pr', { task: relative(root, wd), base });
   if (!res.ok) throw new UserError(`check pr failed:\n${res.report}`);
+  // a check may have written files or moved HEAD: what was checked must be what is pushed
+  const after = g.git(root, ['status', '--porcelain']).stdout.trim();
+  if (after || g.gitOk(root, ['rev-parse', 'HEAD']).trim() !== head) throw new UserError(`the checks changed the working tree (or HEAD); commit or discard that, then run pr again:\n${after}`);
   const body = prBody(root, wd, o);
   if (o.dryRun) return `${res.report}\n\n--- PR body (dry run, nothing opened) ---\n${body}`;
   if (g.offline()) throw new UserError('offline: cannot open a PR');
-  const push = g.git(root, ['push', '-q', '-u', 'origin', `HEAD:refs/heads/${branch}`]);
-  if (push.status !== 0) throw new UserError(`could not push ${branch}: ${push.stderr.trim()}`);
+  const push = g.gitNet(root, ['push', '-q', '-u', 'origin', `HEAD:refs/heads/${branch}`]);
+  if (push.status !== 0) throw new UserError(`could not push ${branch}: ${push.status === 124 ? g.timedOutAfter() : push.stderr.trim()}`);
   let pr;
   try {
     pr = createPr(root, { title: o.title, head: branch, base: baseName, body });

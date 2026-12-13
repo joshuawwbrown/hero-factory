@@ -150,14 +150,21 @@ don't carry `missions/`; the `heroes` branch carries nothing else, and nothing i
 into `main`. Once a session's context has grown by about 30% of the window, a hook asks the hero
 to rewrite its brief and flush, and you start a fresh session with `hero <id>`. Two sessions can't
 write one hero at once: the second boots read-only, and a session that lost the lease can't push
-over the one that took it. Hero records are scrubbed of anything that looks like a key, a token or
-personal contact data before each push, because on a public repo the `heroes` branch is public too.
+over the one that took it. If two computers create the same hero at once, the first push wins; the
+other keeps its folder as `missions/<id>.conflict-<time>` and gets the winner's. The hooks act only
+for the Claude session that runs the hero, so another Claude session in the same folder is left
+alone. If a boot couldn't push, its briefing says `local only`: no other clone can see the lease
+until a push succeeds. Hero records are scrubbed of anything that looks like a key, a token or
+personal contact data before each push, because on a public repo the `heroes` branch is public too;
+`init` and `new` warn when GitHub says the repo is public, and never block.
 Each turn pushes to that branch, so if your CI runs on every push, filter it to your code branches.
 
 **Programs check each step and leave receipts.** A receipt records which checks ran, on which
 inputs (by hash), and the result. `node tools/hero-factory.ts pr` refuses without a current receipt
 for every step, a hook refuses to start a writer without a checked spec or a reviewer without a
-checked change, and the pull request lists the receipts. The playbook is an example the hero
+checked change, and the pull request lists the receipts. A check run on chosen paths or staged
+files leaves no receipt, since it didn't cover the whole step; a failed or broken attempt removes the
+receipt for the same change; and `pr` stops if its own checks changed the working tree. The playbook is an example the hero
 adapts. The gates cover the `researcher`, `writer` and `reviewer` subagents and `hf pr`; a hero
 that edits files itself, or opens a pull request some other way, gets past them. Branch protection
 on `main`, with the "hero-factory check" status required, is what holds in the end.
@@ -194,7 +201,7 @@ A check is any program in `checks/local/<stage>/`. The contract:
 - It prints a YAML (or JSON) list of findings: `check`, `file`, `line`, `class`, `message`, `severity` (`fail` or `warn`). Nothing, or `[]`, means clean.
 - It exits 0. A crash, a timeout (60 s) or output that isn't a findings list counts as a fail, so a broken check blocks.
 - `.ts`, `.js` and `.mjs` run with Node, `.sh` with `sh`, `.py` with `python3`; anything else must be executable.
-- If a check is wrong in one case, you can waive it for that task, and your words go on the receipt.
+- If a check is wrong in one case, you can waive it for that task, and your words go on the receipt. A check that itself broke (crash, timeout, bad output) can't be waived: fix it.
 
 The sample, in full ([checks/pr/no-merge-markers.sh](checks/pr/no-merge-markers.sh)):
 

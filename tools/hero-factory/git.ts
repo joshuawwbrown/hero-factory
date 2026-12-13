@@ -1,7 +1,7 @@
 // Git plumbing. A hero's folder lives in the working tree under missions/<id>/ (ignored on every
 // code branch) and is mirrored to the `heroes` branch by building commits with a private index,
 // so recording a turn never touches the branch or index the session is working on.
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync, mkdtempSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync, mkdtempSync } from 'node:fs';
 import { redact } from './secrets.ts';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -25,7 +25,9 @@ export function gitNet(root: string, args: string[]) {
   return git(root, args, undefined, undefined, netTimeout());
 }
 
-const timedOut = (what: string) => `offline: git ${what} timed out after ${Math.round(netTimeout() / 1000)} s`;
+/** "timed out after N s", for a network call that hit netTimeout. */
+export const timedOutAfter = () => `timed out after ${Math.round(netTimeout() / 1000)} s`;
+const timedOut = (what: string) => `offline: git ${what} ${timedOutAfter()}`;
 
 export function gitOk(root: string, args: string[], env?: NodeJS.ProcessEnv): string {
   const r = git(root, args, env);
@@ -99,20 +101,36 @@ export function listHeroesOn(root: string, commit: string | null): string[] {
   return r.status === 0 ? r.stdout.split('\n').filter(Boolean).map((p) => p.replace(/^missions\//, '')) : [];
 }
 
-/** Replace the working-tree folder missions/<id> with its content on `commit`. */
+/** Replace the working-tree folder missions/<id> with its content on `commit`. The files are written
+ *  to a sibling folder first and swapped in only when all are there: a failure leaves the old folder. */
 export function materialize(root: string, commit: string, id: string): void {
   const dir = join(root, 'missions', id);
-  rmSync(dir, { recursive: true, force: true });
-  const ls = gitOk(root, ['ls-tree', '-r', '-z', commit, '--', `missions/${id}`]);
-  for (const entry of ls.split('\0').filter(Boolean)) {
-    const [meta, path] = entry.split('\t');
-    const [, type, sha] = meta.split(' ');
-    if (type !== 'blob') continue;
-    const blob = spawnSync('git', ['cat-file', 'blob', sha], { cwd: root, maxBuffer: 256 * 1024 * 1024 });
-    if (blob.status !== 0) throw new UserError(`could not read ${path} from ${HEROES()}`);
-    mkdirSync(dirname(join(root, path)), { recursive: true });
-    writeFileSync(join(root, path), blob.stdout as Buffer);
+  const tmp = join(root, 'missions', `.${id}.restore-${process.pid}`);
+  const old = join(root, 'missions', `.${id}.old-${process.pid}`);
+  rmSync(tmp, { recursive: true, force: true });
+  rmSync(old, { recursive: true, force: true });
+  try {
+    const ls = gitOk(root, ['ls-tree', '-r', '-z', commit, '--', `missions/${id}`]);
+    let n = 0;
+    for (const entry of ls.split('\0').filter(Boolean)) {
+      const [meta, path] = entry.split('\t');
+      const [, type, sha] = meta.split(' ');
+      if (type !== 'blob') continue;
+      const blob = spawnSync('git', ['cat-file', 'blob', sha], { cwd: root, maxBuffer: 256 * 1024 * 1024 });
+      if (blob.status !== 0) throw new UserError(`could not read ${path} from ${HEROES()}`);
+      const to = join(tmp, path.slice(`missions/${id}`.length));
+      mkdirSync(dirname(to), { recursive: true });
+      writeFileSync(to, blob.stdout as Buffer);
+      n++;
+    }
+    if (existsSync(dir)) renameSync(dir, old);
+    if (n) renameSync(tmp, dir);
+  } catch (e) {
+    rmSync(tmp, { recursive: true, force: true });
+    if (!existsSync(dir) && existsSync(old)) renameSync(old, dir); // the swap failed half way: put the old one back
+    throw e;
   }
+  rmSync(old, { recursive: true, force: true });
 }
 
 export interface CommitResult {

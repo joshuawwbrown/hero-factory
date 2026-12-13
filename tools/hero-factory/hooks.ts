@@ -13,8 +13,15 @@ export interface HookOut {
 
 const allow: HookOut = { out: '', code: 0 };
 
-export function hookPrompt(root: string): HookOut {
+/** True when this hook call comes from another Claude Code session than the one bound to the hero. */
+function foreign(l: ReturnType<typeof readLocal>, input: Record<string, any>): boolean {
+  const bound = l.session?.claude;
+  return !!bound && typeof input.session_id === 'string' && bound !== input.session_id;
+}
+
+export function hookPrompt(root: string, input: Record<string, any> = {}): HookOut {
   const l = readLocal(root);
+  if (foreign(l, input)) return allow;
   l.last_prompt = now();
   writeLocal(root, l);
   return allow;
@@ -26,6 +33,11 @@ export function hookStop(root: string, input: Record<string, any>): HookOut {
   let l = readLocal(root);
   const s = l.session;
   if (!s || !ourSession(root, s.hero)) return allow;
+  if (foreign(l, input)) return allow; // another Claude session in this folder: not the hero's stop
+  if (!s.claude && typeof input.session_id === 'string') {
+    s.claude = input.session_id; // the first stop binds the hero to the Claude session running it
+    writeLocal(root, l);
+  }
   const last = lastTurnAt(root, s.hero, s.id);
   if (l.last_prompt && (!last || Date.parse(last) < Date.parse(l.last_prompt))) {
     if (input.stop_hook_active) return allow; // blocked once already
@@ -201,7 +213,8 @@ function deny(reason: string): HookOut {
   return { out: JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } }), code: 0 };
 }
 
-export function hookSessionEnd(root: string): HookOut {
+export function hookSessionEnd(root: string, input: Record<string, any> = {}): HookOut {
+  if (foreign(readLocal(root), input)) return allow;
   try {
     cmdFlush(root, undefined, { ifOpen: true });
     return allow;
@@ -235,7 +248,7 @@ export function runHook(root: string, event: string): HookOut {
   }
   switch (event) {
     case 'prompt':
-      return hookPrompt(root);
+      return hookPrompt(root, input);
     case 'stop':
       return hookStop(root, input);
     case 'pre-agent':
@@ -243,7 +256,7 @@ export function runHook(root: string, event: string): HookOut {
     case 'pre-bash':
       return hookPreBash(root, input);
     case 'session-end':
-      return hookSessionEnd(root);
+      return hookSessionEnd(root, input);
   }
   return { out: '', code: 0 };
 }
