@@ -11,9 +11,21 @@ import { run, sha256, UserError } from './util.ts';
 export const HEROES = () => process.env.HERO_FACTORY_HEROES_BRANCH || 'heroes';
 export const offline = () => process.env.HERO_FACTORY_OFFLINE === '1';
 
-export function git(root: string, args: string[], env?: NodeJS.ProcessEnv, input?: string) {
-  return run('git', args, { cwd: root, env: env ? { ...process.env, ...env } : process.env, input });
+export function git(root: string, args: string[], env?: NodeJS.ProcessEnv, input?: string, timeout?: number) {
+  return run('git', args, { cwd: root, env: env ? { ...process.env, ...env } : process.env, input, timeout });
 }
+
+/** How long the hero's own fetch and push may take: the Stop and SessionEnd hooks give 30 s in all.
+ *  HERO_FACTORY_NET_TIMEOUT_MS is for tests. */
+export const netTimeout = () => Number(process.env.HERO_FACTORY_NET_TIMEOUT_MS ?? 10_000);
+
+/** A network git call. A timeout (status 124) is reported like being offline, so the turn is kept
+ *  locally and pushed at the next boot. */
+export function gitNet(root: string, args: string[]) {
+  return git(root, args, undefined, undefined, netTimeout());
+}
+
+const timedOut = (what: string) => `offline: git ${what} timed out after ${Math.round(netTimeout() / 1000)} s`;
 
 export function gitOk(root: string, args: string[], env?: NodeJS.ProcessEnv): string {
   const r = git(root, args, env);
@@ -33,8 +45,9 @@ function refSha(root: string, ref: string): string | null {
 /** Fetch the heroes branch. Returns null on success or a reason it could not be reached. */
 export function fetchHeroes(root: string): string | null {
   if (offline() || !hasOrigin(root)) return offline() ? 'offline' : 'no origin remote';
-  const r = git(root, ['fetch', '-q', 'origin', `+refs/heads/${HEROES()}:refs/remotes/origin/${HEROES()}`]);
+  const r = gitNet(root, ['fetch', '-q', 'origin', `+refs/heads/${HEROES()}:refs/remotes/origin/${HEROES()}`]);
   if (r.status === 0) return null;
+  if (r.status === 124) return timedOut('fetch');
   if (/couldn't find remote ref|not found/i.test(r.stderr)) return null; // branch not created yet
   return r.stderr.trim().split('\n').pop() || 'fetch failed';
 }
@@ -147,11 +160,12 @@ export function commitHero(root: string, id: string, message: string, guard?: (t
     }
     const remote = refSha(root, `refs/remotes/origin/${HEROES()}`);
     if (remote === commit) return { committed, pushed: true, problem: null, tree: sub };
-    const p = git(root, ['push', '-q', 'origin', `${commit}:refs/heads/${HEROES()}`]);
+    const p = gitNet(root, ['push', '-q', 'origin', `${commit}:refs/heads/${HEROES()}`]);
     if (p.status === 0) {
       gitOk(root, ['update-ref', `refs/remotes/origin/${HEROES()}`, commit]);
       return { committed, pushed: true, problem: null, tree: sub };
     }
+    if (p.status === 124) return { committed, pushed: false, problem: timedOut('push'), tree: sub };
     problem = p.stderr.trim().split('\n').slice(-2).join(' ');
     if (!/rejected|non-fast-forward|fetch first/i.test(p.stderr)) break; // not a race: give up now
   }
@@ -184,10 +198,19 @@ export function mergeBase(root: string, base = baseBranch(root)): string {
   return r.status === 0 ? r.stdout.trim() : refSha(root, base) ?? 'HEAD';
 }
 
+/** stdout of a git command that must work: a failure is an error, never an empty answer. */
+function gitStdout(root: string, args: string[]): string {
+  const r = git(root, args);
+  if (r.status !== 0) throw new UserError(`git ${args.join(' ')} failed: ${r.stderr.trim().split('\n')[0]}`);
+  return r.stdout;
+}
+
+const untrackedFiles = (root: string) => gitStdout(root, ['ls-files', '--others', '--exclude-standard', '-z']).split('\0').filter(Boolean).sort();
+
 /** Files that differ from the base: committed on this branch, staged, unstaged and untracked. */
 export function changedFiles(root: string, base: string): string[] {
-  const tracked = git(root, ['diff', '--name-only', '-z', base]).stdout.split('\0');
-  const untracked = git(root, ['ls-files', '--others', '--exclude-standard', '-z']).stdout.split('\0');
+  const tracked = gitStdout(root, ['diff', '--name-only', '-z', base]).split('\0');
+  const untracked = untrackedFiles(root);
   return [...new Set([...tracked, ...untracked].filter(Boolean))].sort();
 }
 
@@ -195,27 +218,24 @@ export function stagedFiles(root: string): string[] {
   return git(root, ['diff', '--cached', '--name-only', '-z', '--diff-filter=ACMR']).stdout.split('\0').filter(Boolean).sort();
 }
 
-/** The change as text: the diff against base plus every untracked file, so the hash covers both. */
-export function diffText(root: string, base: string): string {
-  let out = git(root, ['diff', '--no-color', '--no-ext-diff', base]).stdout;
-  const untracked = git(root, ['ls-files', '--others', '--exclude-standard', '-z']).stdout.split('\0').filter(Boolean).sort();
-  for (const f of untracked) {
-    let body = '';
+/** The change as bytes: the diff against base plus every untracked file, so the hash covers both.
+ *  It fails when git does, so a broken diff never hashes as an empty change. */
+export function diffBytes(root: string, base: string): Buffer {
+  const parts: Buffer[] = [Buffer.from(gitStdout(root, ['diff', '--no-color', '--no-ext-diff', '--full-index', base]))];
+  for (const f of untrackedFiles(root)) {
+    let body = Buffer.alloc(0);
     try {
-      body = readFileSync(join(root, f), 'utf8');
+      body = readFileSync(join(root, f));
     } catch {
       /* unreadable: name only */
     }
-    out += `\n+++ untracked ${f}\n${body
-      .split('\n')
-      .map((l) => '+' + l)
-      .join('\n')}\n`;
+    parts.push(Buffer.from(`\n+++ untracked ${f}\n`), body, Buffer.from('\n'));
   }
-  return out;
+  return Buffer.concat(parts);
 }
 
 export function diffSha(root: string, base: string): string {
-  return sha256(diffText(root, base));
+  return sha256(diffBytes(root, base));
 }
 
 export function currentBranch(root: string): string | null {
@@ -247,14 +267,16 @@ export function ensureHooks(root: string, o: { evenWithoutDir?: boolean } = {}):
   return { on: true, message: `Turned on the git hooks for this clone (core.hooksPath = .githooks). They act only while a hero runs here, on Claude Code's commits and pushes.${lost.length ? ` Your hooks in .git/hooks other than pre-commit and pre-push (${lost.join(', ')}) no longer run: call them from .githooks/ if you need them.` : ''}` };
 }
 
-/** Scrub secrets and personal contact data from a hero's records before they are committed. */
+/** Scrub secrets and personal contact data from every text file in a hero's folder before they are committed. */
 export function scrubFolder(dir: string): string[] {
   const found: string[] = [];
   if (!existsSync(dir)) return found;
   for (const e of readdirSync(dir, { withFileTypes: true, recursive: true })) {
-    if (!e.isFile() || !/\.(ya?ml|md|txt|json)$/.test(e.name)) continue;
+    if (!e.isFile()) continue;
     const p = join(e.parentPath, e.name);
-    const before = readFileSync(p, 'utf8');
+    const raw = readFileSync(p);
+    if (raw.includes(0)) continue; // not text (an image, an archive): nothing to scrub, and never a reason to refuse
+    const before = raw.toString('utf8');
     // lines marked "hero-factory: allow" are kept as they are
     const parts = before.split(/(\n)/);
     let changed = false;

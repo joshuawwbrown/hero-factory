@@ -212,7 +212,7 @@ export function cmdInit(root: string): string {
       const commit = g.gitOk(root, ['commit-tree', tree, '-m', 'heroes: start'], authorFallback(root)).trim();
       g.gitOk(root, ['update-ref', `refs/heads/${g.HEROES()}`, commit]);
       if (!g.offline() && g.hasOrigin(root)) {
-        const p = g.git(root, ['push', '-q', 'origin', `${commit}:refs/heads/${g.HEROES()}`]);
+        const p = g.gitNet(root, ['push', '-q', 'origin', `${commit}:refs/heads/${g.HEROES()}`]);
         out.push(p.status === 0 ? `Created and pushed the ${g.HEROES()} branch (hero records only; it never merges into main).` : `! Created ${g.HEROES()} locally; push failed: ${p.stderr.trim()}`);
       } else out.push(`Created ${g.HEROES()} locally${fp ? ` (${fp})` : ''}.`);
     } finally {
@@ -254,7 +254,7 @@ export function cmdUpdate(root: string, o: { dryRun?: boolean } = {}): string {
   // a fresh clone, not a fetch: a fetch fails when the two repos use different object formats
   // (SHA-1 and SHA-256), and a clone doesn't care
   const src = mkdtempSync(join(tmpdir(), 'hf-upstream-'));
-  const cl = run('git', ['clone', '-q', '--depth', '1', '--branch', 'main', /^[a-z]+:\/\//.test(upstream) || /^git@/.test(upstream) ? upstream : `file://${resolve(upstream)}`, src]);
+  const cl = run('git', ['clone', '-q', '--depth', '1', '--branch', 'main', /^[a-z]+:\/\//.test(upstream) || /^git@/.test(upstream) ? upstream : `file://${resolve(upstream)}`, src], { timeout: 60_000 });
   if (cl.status !== 0) throw new UserError(`could not clone ${upstream}: ${cl.stderr.trim()}`);
   const up = g.gitOk(src, ['rev-parse', 'HEAD']).trim();
   const upKit = parseYaml(readFileSync(join(src, 'kit.yaml'), 'utf8')) as Rec;

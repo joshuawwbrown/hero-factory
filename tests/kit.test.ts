@@ -117,6 +117,23 @@ test('PreToolUse on Agent: a receipt checked with --base (a stacked branch) is j
   assert.equal(hook(c, 'pre-agent', { tool_input: { subagent_type: 'reviewer', model: 'fable', prompt: `Review ${T}/spec.yaml` } }).out, '');
 });
 
+test('PreToolUse on Agent: when git cannot compute the change, the hook denies with the reason', () => {
+  const { c } = booted({ checks: true });
+  const T = 'missions/h1/work/t3';
+  mkdirSync(join(c, T), { recursive: true });
+  hf(c, ['put', `${T}/spec.yaml`, JSON.stringify({ schema: 'spec/1', goal: 'Say hello in the docs.', outputs: ['docs/hi.md'], references: [], instructions: 'x', acceptance: ['The page says hello.'], checks: [] })]);
+  assert.equal(hf(c, ['check', 'spec', '--task', T]).status, 0);
+  mkdirSync(join(c, 'docs'));
+  writeFileSync(join(c, 'docs/hi.md'), 'hello\n');
+  assert.equal(hf(c, ['check', 'execute', '--task', T]).status, 0);
+  writeFileSync(join(c, '.git/index'), 'not an index');
+  const r = hook(c, 'pre-agent', { tool_input: { subagent_type: 'reviewer', model: 'fable', prompt: `Review ${T}/spec.yaml` } });
+  assert.equal(r.status, 0, r.err);
+  const d = JSON.parse(r.out).hookSpecificOutput;
+  assert.equal(d.permissionDecision, 'deny');
+  assert.match(d.permissionDecisionReason, /Cannot check the execute receipt.*git diff.*failed/);
+});
+
 test('SessionEnd flushes the open session; with none open it is silent', () => {
   const { c, origin } = booted();
   assert.equal(hook(c, 'session-end', { reason: 'other' }).status, 0);

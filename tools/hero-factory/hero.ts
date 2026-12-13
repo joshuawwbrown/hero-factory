@@ -157,6 +157,8 @@ function pushLine(c: g.CommitResult, unreachable: string | null): string {
 
 // ---------- boot ----------
 
+class Raced extends Error {}
+
 export function cmdBoot(root: string, id: string, request: string, opts: { takeOver?: boolean } = {}): string {
   checkId(id);
   const unreachable: string[] = [];
@@ -220,7 +222,18 @@ export function cmdBoot(root: string, id: string, request: string, opts: { takeO
   }
   writeRecord(join(dir, 'lease.yaml'), { schema: 'lease/1', hero: id, session: sid, taken: mine ? lease!.taken : at, expires: addMinutes(at, LEASE_MINUTES), released: null });
   const before = g.heroesTip(root);
-  const c = g.commitHero(root, id, `hero ${id}: boot ${sid}`);
+  let c: g.CommitResult;
+  try {
+    // a retry builds on a newer tip: if this hero's folder changed there, another session booted or wrote first
+    c = g.commitHero(root, id, `hero ${id}: boot ${sid}`, (tip) => {
+      if (tip !== before && g.commitTree(root, tip, id) !== g.commitTree(root, before, id)) throw new Raced();
+    });
+  } catch (e) {
+    if (!(e instanceof Raced)) throw e;
+    g.materialize(root, g.heroesTip(root)!, id);
+    const theirs = tryRead(join(dir, 'lease.yaml'), 'lease/1');
+    return briefing(root, id, { mode: 'READ-ONLY', reason: `another session${theirs?.session ? ` (${theirs.session})` : ''} just took the lease while this one booted. Do not write; run boot again to see the current state.`, unreachable, notes });
+  }
   if (!c.pushed && c.problem && !/offline|no origin/.test(c.problem)) {
     // someone else may have taken it: re-read what is on the branch
     g.fetchHeroes(root);
@@ -355,7 +368,11 @@ function leaseGuard(root: string, id: string, sid: string | undefined) {
     if (!sid) return;
     const r = g.git(root, ['show', `${tip}:missions/${id}/lease.yaml`]);
     if (r.status !== 0) return; // a new hero: no lease on the branch yet
-    if (!new RegExp(`^session: ${sid}$`, 'm').test(r.stdout)) {
+    // the session number alone is not enough: an offline boot and an online one can both be S-0002,
+    // so the time this lease was taken must match the one this checkout holds as well
+    const theirs = parseYaml(r.stdout) as Rec | null;
+    const mine = tryRead(join(heroDir(root, id), 'lease.yaml'), 'lease/1');
+    if (theirs?.session !== sid || (mine && theirs?.taken !== mine.taken)) {
       throw new UserError(`another session wrote ${id} on ${g.HEROES()} and holds its lease. This turn is saved in the working tree only. Stop writing; run node tools/hero-factory.ts boot ${id} to see the current state.`);
     }
   };

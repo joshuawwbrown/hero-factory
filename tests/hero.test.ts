@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import YAML from 'yaml';
-import { world, hf, git, sh } from './helpers.ts';
+import { world, hf, git, sh, CLI } from './helpers.ts';
 
 const y = (p: string) => YAML.parse(readFileSync(p, 'utf8'));
 
@@ -71,6 +71,85 @@ test('an expired lease is taken and the old session is marked abandoned', () => 
   const ta = hf(a, ['turn', 'launch-docs', '--asked', 'x', '--did', 'y', '--next', 'z'], { HERO_FACTORY_NOW: later });
   assert.notEqual(ta.status, 0);
   assert.match(ta.err, /another session wrote launch-docs/);
+});
+
+test('two sessions booting at once: the one that loses the race boots read-only', () => {
+  const { clones, origin, top } = world(2);
+  const [a, b] = clones;
+  newHero(a);
+  hf(a, ['boot', 'launch-docs', '--request', 'first']);
+  hf(a, ['flush', 'launch-docs']);
+  // while b's boot pushes, a boots and pushes first (a pre-push hook in b stands in for the race)
+  const hooks = join(top, 'bhooks');
+  mkdirSync(hooks);
+  writeFileSync(join(hooks, 'pre-push'), `#!/bin/sh\n[ -f "${top}/raced" ] && exit 0\ntouch "${top}/raced"\nunset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_PREFIX\ncd "${a}" && HERO_FACTORY_GH=/nonexistent-gh CLAUDE_PROJECT_DIR= "${process.execPath}" "${CLI}" boot launch-docs --request "from a" > /dev/null 2>&1\nexit 0\n`);
+  chmodSync(join(hooks, 'pre-push'), 0o755);
+  git(b, 'config', 'core.hooksPath', hooks);
+  const rb = hf(b, ['boot', 'launch-docs', '--request', 'from b']);
+  assert.match(rb.out, /READ-ONLY: another session \(S-0002\) just took the lease/);
+  assert.match(git(origin, 'show', 'heroes:missions/launch-docs/journal/S-0002.yaml'), /request: from a/);
+  // b holds no session: its turn is refused, and a's turn lands
+  assert.notEqual(hf(b, ['turn', 'launch-docs', '--asked', 'x', '--did', 'y', '--next', 'z']).status, 0);
+  assert.equal(hf(a, ['turn', 'launch-docs', '--asked', 'x', '--did', 'y', '--next', 'z']).status, 0);
+  assert.match(git(origin, 'show', 'heroes:missions/launch-docs/journal/S-0002.yaml'), /request: from a/);
+});
+
+test('a session that booted offline as the same number as another does not overwrite its turn', () => {
+  const { clones, origin } = world(2);
+  const [a, b] = clones;
+  newHero(a);
+  hf(a, ['boot', 'launch-docs', '--request', 'one']);
+  hf(a, ['flush', 'launch-docs']);
+  hf(b, ['boot', 'launch-docs', '--request', 'two']);
+  hf(b, ['flush', 'launch-docs']);
+  // b boots offline as S-0003; a boots online as S-0003, a minute later
+  const rb = hf(b, ['boot', 'launch-docs', '--request', 'offline'], { HERO_FACTORY_OFFLINE: '1', HERO_FACTORY_NOW: '2030-01-01T10:00:00Z' });
+  assert.match(rb.out, /WRITING as S-0003/);
+  assert.match(hf(a, ['boot', 'launch-docs', '--request', 'online'], { HERO_FACTORY_NOW: '2030-01-01T10:01:00Z' }).out, /WRITING as S-0003/);
+  const turn = hf(b, ['turn', 'launch-docs', '--asked', 'b asks', '--did', 'b did', '--next', 'z'], { HERO_FACTORY_NOW: '2030-01-01T10:02:00Z' });
+  assert.notEqual(turn.status, 0);
+  assert.match(turn.err, /another session wrote launch-docs/);
+  assert.match(git(origin, 'show', 'heroes:missions/launch-docs/journal/S-0003.yaml'), /request: online/);
+});
+
+test('every text file in a hero folder is scrubbed; a file with NUL bytes is left alone', () => {
+  const { clones, origin } = world(1);
+  const c = clones[0];
+  newHero(c);
+  hf(c, ['boot', 'launch-docs', '--request', 'x']);
+  const fake = 'ghp_' + 'a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8';
+  mkdirSync(join(c, 'missions/launch-docs/work/t'), { recursive: true });
+  writeFileSync(join(c, 'missions/launch-docs/run.log'), `token ${fake}\n`);
+  writeFileSync(join(c, 'missions/launch-docs/work/t/data.csv'), `a,b\n${fake},2\n`);
+  writeFileSync(join(c, 'missions/launch-docs/env'), `TOKEN=${fake}\n`);
+  const bin = Buffer.concat([Buffer.from([0, 1, 2]), Buffer.from(`${fake}\n`)]);
+  writeFileSync(join(c, 'missions/launch-docs/blob.bin'), bin);
+  const t = hf(c, ['turn', 'launch-docs', '--asked', 'x', '--did', 'y', '--next', 'z']);
+  assert.equal(t.status, 0, t.err);
+  for (const f of ['run.log', 'work/t/data.csv', 'env']) {
+    const txt = git(origin, 'show', `heroes:missions/launch-docs/${f}`);
+    assert.doesNotMatch(txt, /ghp_/, f);
+  }
+  assert.deepEqual(readFileSync(join(c, 'missions/launch-docs/blob.bin')), bin);
+});
+
+test('a stalled fetch or push times out and is treated as offline: the turn is kept locally', () => {
+  const { clones } = world(1);
+  const c = clones[0];
+  newHero(c);
+  // a remote whose upload-pack and receive-pack never answer
+  git(c, 'config', 'remote.origin.uploadpack', 'sleep 30 #');
+  git(c, 'config', 'remote.origin.receivepack', 'sleep 30 #');
+  const t0 = Date.now();
+  const b = hf(c, ['boot', 'launch-docs', '--request', 'x'], { HERO_FACTORY_NET_TIMEOUT_MS: '1500' });
+  assert.equal(b.status, 0, b.err);
+  assert.match(b.out, /WRITING as S-0001/);
+  assert.match(b.out, /git fetch heroes: offline: git fetch timed out/);
+  const t = hf(c, ['turn', 'launch-docs', '--asked', 'x', '--did', 'y', '--next', 'z'], { HERO_FACTORY_NET_TIMEOUT_MS: '1500' });
+  assert.equal(t.status, 0, t.err);
+  assert.match(t.out, /NOT pushed \(offline: git push timed out/);
+  assert.ok(Date.now() - t0 < 25_000);
+  assert.match(git(c, 'show', 'heroes:missions/launch-docs/journal/S-0001.yaml'), /asked: x/);
 });
 
 test('two heroes from two checkouts keep each other\'s folders', () => {
