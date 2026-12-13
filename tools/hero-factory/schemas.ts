@@ -162,6 +162,7 @@ export const SCHEMAS: Record<string, Record<string, Spec>> = {
     version: rstr(),
     skill: str(),
     kit_paths: list(rstr(), { req: true }),
+    retired: list(rstr()),
     template_paths: list(rstr()),
     merged_paths: list(rstr()),
   },

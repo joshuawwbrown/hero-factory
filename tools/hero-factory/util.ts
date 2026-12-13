@@ -116,6 +116,7 @@ export function parseArgs(argv: string[], bools: string[] = []): Args {
       if (eq >= 0) {
         value = name.slice(eq + 1);
         name = name.slice(0, eq);
+        if (bools.includes(name) && value !== 'true' && value !== 'false') throw new UserError(`--${name} takes no value (or =true / =false), got "${value}"`);
       } else if (bools.includes(name)) {
         value = 'true';
       } else {

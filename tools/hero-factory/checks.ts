@@ -1,7 +1,7 @@
 // The check runner. A check is any executable in checks/<stage>/ or checks/local/<stage>/; it prints
 // a YAML (or JSON) list of findings. Broken checks count as failures, never as passes.
 import { readSettings, STYLE_CHECKS } from './settings.ts';
-import { existsSync, readdirSync, statSync, mkdirSync } from 'node:fs';
+import { existsSync, readdirSync, statSync, mkdirSync, rmSync } from 'node:fs';
 import { basename, extname, join, resolve, relative } from 'node:path';
 import { parseYaml, readRecord, tryRead, writeRecord, type Rec } from './records.ts';
 import { FINDING_SPEC, STAGES, validateWith, type Stage } from './schemas.ts';
@@ -158,6 +158,8 @@ export function cmdCheck(root: string, stage: string, o: { task?: string; base?:
   const base = o.base ?? mergeBase(root);
   const paths = o.paths?.length ? o.paths : stagePaths(root, st, wd, base, !!o.staged);
   const checks = listChecks(root, st);
+  // no checks would pass vacuously, and a receipt would vouch for nothing
+  if (!checks.length) throw new UserError(`no checks found for ${st} (looked in ${STAGE_DIRS[st].map((d) => `checks/${d}/ and checks/local/${d}/`).join(', ')}): the kit's checks are missing or all turned off`);
   ensureRepoDeps(root);
   const waivers = wd ? (tryRead(join(wd, 'waivers.yaml'), 'waivers/1')?.items ?? []) : [];
   const runs = checks.map((c) => runCheck(root, c, st, wd ? relative(root, wd) : null, base, paths));
@@ -191,6 +193,13 @@ export function cmdCheck(root: string, stage: string, o: { task?: string; base?:
     });
     lines.push(`Receipt: ${relative(root, join(wd, 'receipts', `${st}.yaml`))}`);
     if (st === 'review') lines.push(recordFindings(root, wd));
+  }
+  if (!ok && wd && !o.noReceipt) {
+    // a pass recorded for this same change is no longer true; a receipt for other work stays
+    const rp = join(wd, 'receipts', `${st}.yaml`);
+    const prev = tryRead(rp, 'receipt/1');
+    const shas = stageShas(root, wd, st, base);
+    if (prev && prev.input_sha === shas.input && prev.output_sha === shas.output) rmSync(rp);
   }
   if (!ok) lines.push(wd ? `Fix what failed and run the check again. If a check is wrong in this case, ask the human, then: node tools/hero-factory.ts waive ${relative(root, wd)} <check> --words "<their words>"` : 'Fix what failed and try again.');
   return { ok, report: lines.join('\n'), runs };

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync, mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import YAML from 'yaml';
 import { world, hf, git, addCheck } from './helpers.ts';
@@ -70,6 +70,8 @@ test('a waiver with the human\'s words lets a failing check pass, and the receip
 test('receipts gate the PR: spec, execute, review, fix, then pr --dry-run builds the body', () => {
   const { c } = booted();
   git(c, 'switch', '-q', '-c', 'docs/setup');
+  // a stage with no checks fails, so give each stage one that passes
+  for (const stage of ['spec', 'execute', 'review', 'pr']) addCheck(c, stage, 'ok.sh', 'exit 0\n');
   hf(c, ['put', `${TASK}/spec.yaml`, JSON.stringify(spec)]);
   // no receipts at all
   mkdirSync(join(c, 'docs'));
@@ -102,6 +104,19 @@ test('receipts gate the PR: spec, execute, review, fix, then pr --dry-run builds
   assert.match(pr.out, /_Prepared by `hero-factory pr`/);
   assert.doesNotMatch(pr.out, /Opened by/);
   assert.ok(existsSync(join(c, TASK, 'receipts/pr.yaml')));
+  // opening it for real: when GitHub's copy can't be read back, the output says so instead of "read back OK"
+  const gh = join(c, '..', 'fake-gh.mjs');
+  writeFileSync(gh, `import { readFileSync } from 'node:fs';
+const a = process.argv.slice(2);
+if (!a.includes('POST')) { console.error('gh: HTTP 502'); process.exit(1); }
+const sent = JSON.parse(readFileSync(0, 'utf8'));
+console.log(JSON.stringify({ number: 7, html_url: 'https://example.invalid/pull/7', body: sent.body }));
+`);
+  writeFileSync(join(c, '..', 'fake-gh'), `#!/bin/sh\nexec "${process.execPath}" "${gh}" "$@"\n`, { mode: 0o755 });
+  const opened = hf(c, ['pr', '--task', TASK, '--title', 'Setup guide', '--what', 'One command', '--why', 'Users got lost'], { HERO_FACTORY_GH: join(c, '..', 'fake-gh'), HERO_FACTORY_REPO: 'o/r' });
+  assert.equal(opened.status, 0, opened.err);
+  assert.match(opened.out, /Opened PR #7: https:\/\/example\.invalid\/pull\/7 \(NOT verified: reading the PR back from GitHub failed/);
+  assert.doesNotMatch(opened.out, /read back OK/);
   // a later change without a check makes the receipts stale again
   writeFileSync(join(c, 'docs/setup.md'), 'something else\n');
   git(c, 'commit', '-q', '-am', 'sneaky');
@@ -123,4 +138,34 @@ test('check needs a task folder for every stage but pr', () => {
   assert.match(hf(c, ['check', 'spec', '--task', TASK]).err, /no spec\.yaml/);
   assert.match(hf(c, ['check', 'nope']).err, /stage must be one of/);
   assert.match(hf(c, ['check', 'spec', '--task', 'README.md']).err, /must be a folder missions/);
+});
+
+test('a stage with no checks fails and writes no receipt', () => {
+  const { c } = booted();
+  hf(c, ['put', `${TASK}/spec.yaml`, JSON.stringify(spec)]);
+  const r = hf(c, ['check', 'spec', '--task', TASK]);
+  assert.equal(r.status, 1);
+  assert.match(r.err, /no checks found for spec/);
+  assert.ok(!existsSync(join(c, TASK, 'receipts/spec.yaml')));
+});
+
+test('a failed check removes the old receipt for the same change, and keeps one for other work', () => {
+  const { c } = booted();
+  hf(c, ['put', `${TASK}/spec.yaml`, JSON.stringify(spec)]);
+  addCheck(c, 'spec', 'flaky.sh', `[ -f fail ] && echo '[{check: flaky, file: null, line: null, class: x, message: no, severity: fail}]'; exit 0\n`);
+  const receipt = join(c, TASK, 'receipts/spec.yaml');
+  assert.equal(hf(c, ['check', 'spec', '--task', TASK]).status, 0);
+  assert.ok(existsSync(receipt));
+  // the same input fails now: the old pass is withdrawn
+  writeFileSync(join(c, 'fail'), '');
+  assert.equal(hf(c, ['check', 'spec', '--task', TASK]).status, 1);
+  assert.ok(!existsSync(receipt), 'receipt for the same change must go');
+  // a pass for other work stays when a later change fails
+  rmSync(join(c, 'fail'));
+  assert.equal(hf(c, ['check', 'spec', '--task', TASK]).status, 0);
+  const before = readFileSync(receipt, 'utf8');
+  hf(c, ['put', `${TASK}/spec.yaml`, JSON.stringify({ ...spec, goal: 'A different goal.' })]);
+  writeFileSync(join(c, 'fail'), '');
+  assert.equal(hf(c, ['check', 'spec', '--task', TASK]).status, 1);
+  assert.equal(readFileSync(receipt, 'utf8'), before);
 });

@@ -56,13 +56,15 @@ hero new <id>: <what the mission is>
 and in any later session, `hero <id>` picks it up. The first boot in a clone turns on the git
 hooks and creates the `heroes` branch.
 
-**What it changes.** The install is one pull request you review: about 50 files (the CLI, the
+**What it changes.** The install is one pull request you review: about 60 files (the CLI, the
 checks, the skill and subagents, a CI workflow) and one line in `CLAUDE.md`. The hero's memory
 never touches your code branches: it lives on its own `heroes` branch, which is never merged, and
 comes with you to any clone. The hero's rules apply only while a hero runs in a clone: then a
 hook refuses commands such as force-push, pushing to `main`, deleting branches and merging, and
 Claude Code's commits run the housekeeping checks. Commits and pushes made outside Claude Code
-aren't checked. [AI.md](AI.md) has the full list, its limits and how to take it out; to try it
+aren't checked, and your own git hooks in `.git/hooks` keep running. If a file of yours has the
+same name as one of the kit's, the install stops and lists them; `install --force` overwrites
+them, and `update` only ever replaces the files the kit ships (and deletes the ones `retired:` in `kit.yaml` lists). [AI.md](AI.md) has the full list, its limits and how to take it out; to try it
 first, install it in a throwaway repo.
 
 To run the install yourself instead, run `npx github:joshuawwbrown/hero-factory install` in the
@@ -137,7 +139,8 @@ checks/local/<stage>/        yours: kit updates never touch them
 playbooks/change.md          the worked example the hero follows and adapts
 .claude/settings.json        hooks and the CLI's allow rule
 hero-factory.yaml            yours: models per role, linters, checks to turn off
-.githooks/                   while a hero runs: checks its commits, refuses its pushes to main
+.githooks/                   while a hero runs: checks its commits, refuses its pushes to main;
+                             passes your own git hooks through, so they keep running
 .github/workflows/hero-factory.yml   the same checks on every pull request
 ```
 
@@ -219,6 +222,10 @@ that would help everyone, a pull request is welcome.
 - **No merging.** The hero opens pull requests; merging, force-pushing, deleting branches and anything else you can't undo stay with you.
 - **No memory database.** Memory is YAML and Markdown in git, which you can read, diff and edit.
 - **Claude Code only, for now.** The hooks, skill and subagents are Claude Code's.
+- **Not proof of what you said.** The words recorded on a decision or a waiver are typed by the hero, so they are a record you can read back and correct, not evidence that you said them.
+- **The pull request check is a check, not a lock.** The workflow runs the checks the pull request itself carries, so a change can alter them. Branch protection on `main` and your review are what hold.
+- **The model gate is by family.** It compares `sonnet`, `fable` and so on, not exact versions.
+- **`update --dry-run` leaves a branch.** It prepares the update on a local branch and pushes nothing; delete the branch when you're done with it.
 - **One review round, by one reviewer.** Not a panel. A finding the writer can't fix after a second try goes to you.
 - **No light path yet.** A one-line fix goes through the same spec, writer and review as a big one (a few minutes and about a dollar). Research is skipped when there's nothing to find out.
 - **Early.** Expect changes.

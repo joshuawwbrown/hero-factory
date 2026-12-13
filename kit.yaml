@@ -15,6 +15,9 @@ kit_paths:
   - .githooks/
   - .github/workflows/hero-factory.yml
   - kit.yaml
+# Files the kit used to ship in the folders above and no longer does: `hero-factory update` deletes
+# each one it finds. Your own files are never listed here.
+retired: []
 # Copied by install only into a new template copy, never by update.
 template_paths: [README.md, LICENSE, llms.txt, docs/]
 # Merged, not replaced: the kit adds its entries and keeps yours.

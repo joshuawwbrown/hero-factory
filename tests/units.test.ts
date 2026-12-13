@@ -2,13 +2,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
-import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import YAML from 'yaml';
 import { prBody } from '../tools/hero-factory/pr.ts';
 import { validate } from '../tools/hero-factory/schemas.ts';
 import { parseArgs, now } from '../tools/hero-factory/util.ts';
-import { KIT } from './helpers.ts';
+import { KIT, world, hf } from './helpers.ts';
 
 test('validate: the filled examples from the formats pass; mistakes are named', () => {
   assert.deepEqual(validate({ schema: 'hero/1', id: 'launch-docs', mission: 'm', done_when: null, status: 'active', started: '2026-12-08T10:02-07:00', repos: ['owner/app'] }), []);
@@ -26,6 +26,30 @@ test('parseArgs: repeats collect, booleans take no value, -- ends flags', () => 
   assert.deepEqual(a.flags.did, ['a', 'b']);
   assert.deepEqual(a.flags['dry-run'], ['true']);
   assert.throws(() => parseArgs(['--asked']), /--asked needs a value/);
+});
+
+test('parseArgs: --name=value works like --name value; a boolean takes only true or false', () => {
+  const a = parseArgs(['--title=a=b', '--force=false', '--dry-run=true'], ['force', 'dry-run']);
+  assert.equal(a.flags.title[0], 'a=b');
+  assert.deepEqual([a.flags.force[0], a.flags['dry-run'][0]], ['false', 'true']);
+  assert.throws(() => parseArgs(['--force=yes'], ['force']), /--force takes no value/);
+});
+
+test('unknown flags: refused with the command\'s usage before anything is written; --name=value is accepted', () => {
+  const { clones } = world(1);
+  const c = clones[0];
+  const bad = hf(c, ['new', 'demo', 'mission', '--done-when', 'x', '--done_when', 'y']);
+  assert.equal(bad.status, 1);
+  assert.match(bad.err, /new: unknown flag --done_when\nusage: new <id>/);
+  assert.equal(existsSync(join(c, 'missions', 'demo')), false, 'nothing was created');
+  assert.equal(hf(c, ['new', 'demo', 'mission', '--done-when=x']).status, 0);
+  assert.ok(existsSync(join(c, 'missions', 'demo')));
+  assert.match(hf(c, ['boot', 'demo', '--request', 'x', '--take-over=maybe']).err, /--take-over takes no value/);
+  assert.match(hf(c, ['check', 'spec', '--stagd']).err, /unknown flag --stagd/);
+  assert.match(hf(c, ['help', '--json=x']).err, /--json takes no value/);
+  assert.equal(hf(c, ['help', '--json=true']).status, 0);
+  // everything after -- is data, and a flag's value may look like a flag
+  assert.equal(hf(c, ['check', 'spec', '--task', '--weird']).err.includes('unknown flag'), false);
 });
 
 test('now: ISO 8601 with the local offset', () => {

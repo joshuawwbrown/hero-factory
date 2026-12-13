@@ -70,7 +70,7 @@ your project's folder. The [guide](GUIDE.md#install) has the other cases.
 
 ## What it changes in your project
 
-- **One pull request to start.** The install adds about 50 small files: the tool, its checks,
+- **One pull request to start.** The install adds about 60 small files: the tool, its checks,
   and instructions for Claude. You see them all in the pull request before you merge.
 - **Its notes live on their own branch.** The hero keeps its memory on a separate `heroes`
   branch, which never mixes with your code. That is why it remembers across sessions and
@@ -78,7 +78,8 @@ your project's folder. The [guide](GUIDE.md#install) has the other cases.
 - **You merge, it doesn't.** Code changes come to you as pull requests. Merging, deleting and
   anything else that can't be undone stay with you.
 - **Your own work is left alone.** Its rules apply only while a hero is running. Your own commits
-  and your other Claude sessions work as before.
+  and your other Claude sessions work as before, and your own git hooks keep running. If a file
+  of yours has a name the kit uses, the install stops and lists it instead of overwriting it.
 
 The full list, with its limits and how to remove it, is in [AI.md](AI.md). To try it on something
 unimportant first, use a spare copy of a project.

@@ -26,5 +26,6 @@ jobs:
           node-version: '22.x'
       - run: npm ci --no-audit --no-fund
       - run: npm install --prefix tools/hero-factory --no-audit --no-fund
+      - run: npm run typecheck
       - run: git config --global user.name ci && git config --global user.email ci@example.invalid
       - run: npm test

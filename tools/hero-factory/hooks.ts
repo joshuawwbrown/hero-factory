@@ -146,7 +146,12 @@ export function hookPreAgent(root: string, input: Record<string, any>): HookOut 
   const wd = findTaskInText(root, prompt);
   if (!wd) return deny(`A ${type} works on one task: name its folder in the prompt (missions/<id>/work/<task>/spec.yaml), so the receipt can be checked.`);
   const stage = type === 'writer' ? 'spec' : 'execute';
-  const st = receiptStatus(root, wd, stage);
+  let st: ReturnType<typeof receiptStatus>;
+  try {
+    st = receiptStatus(root, wd, stage);
+  } catch (e) {
+    return deny(`Cannot check the ${stage} receipt for ${wd.slice(root.length + 1)}: ${(e as Error).message}`); // e.g. git failed
+  }
   if (st.current) return allow;
   const run = /\brun\b/.test(st.why) ? '' : ` Run the check first (node tools/hero-factory.ts check ${stage} --task ${wd.slice(root.length + 1)}).`;
   return deny(`No current ${stage} receipt for ${wd.slice(root.length + 1)}: ${st.why}.${run}`);

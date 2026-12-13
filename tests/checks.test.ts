@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { world, hf, git } from './helpers.ts';
+import { diffSha } from '../tools/hero-factory/git.ts';
 
 const TASK = 'missions/demo-hero/work/t1';
 
@@ -270,4 +271,25 @@ test('secrets: a password read from a call is code, not a literal', () => {
   const r = hf(c, ['check', 'pr', '--', 'src/db.ts']);
   assert.doesNotMatch(r.out, /src\/db\.ts:1 /);
   assert.match(r.out, /src\/db\.ts:2 \[password-literal\]/);
+});
+
+test('the change fingerprint covers the bytes of untracked files, and a git error is an error', () => {
+  const { clones } = world(1);
+  const c = clones[0];
+  // two different byte strings that both decode to the same replacement characters
+  writeFileSync(join(c, 'blob.dat'), Buffer.from([0xff, 0xfe, 0x41]));
+  const a = diffSha(c, 'HEAD');
+  writeFileSync(join(c, 'blob.dat'), Buffer.from([0xfe, 0xff, 0x41]));
+  assert.notEqual(diffSha(c, 'HEAD'), a);
+  assert.throws(() => diffSha(c, 'nosuchref'), /git diff .*nosuchref.* failed/);
+});
+
+test('check pr fails, rather than passing on zero paths, when git cannot list the change', () => {
+  const { clones } = world(1);
+  const c = clones[0];
+  for (const base of ['nosuchref', '']) {
+    const r = hf(c, ['check', 'pr', '--base', base]);
+    assert.equal(r.status, 1, `base "${base}": ${r.out}${r.err}`);
+    assert.match(r.err, /git diff .*failed/);
+  }
 });

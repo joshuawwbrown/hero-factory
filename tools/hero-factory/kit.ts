@@ -1,9 +1,9 @@
 // The kit itself: init (first run in a repo), install (put the kit into another repo) and
 // update (bring a copy up to date with upstream, as a pull request).
 import { detectLint, SETTINGS_FILE, settingsTemplate } from './settings.ts';
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync, mkdtempSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseYaml, readRecord, type Rec } from './records.ts';
 import { run, UserError, now, skillName } from './util.ts';
@@ -37,11 +37,12 @@ export const RETIRED_DENY = [
   'Bash(gh pr create *)', 'Bash(gh pr merge *)', 'Bash(gh repo delete *)', 'Bash(npm publish *)',
 ];
 
-/** Add the kit's permissions and hooks to a settings object. Removes nothing but RETIRED_DENY. */
+/** Add the kit's permissions and hooks to a settings object. Removes nothing but RETIRED_DENY,
+ *  and that only when the whole block is there: a repo that kept a few of those rules on purpose keeps them. */
 export function mergeSettings(cur: Settings, kit: Settings): Settings {
   const out: Settings = structuredClone(cur);
   out.permissions ??= {};
-  if (Array.isArray(out.permissions.deny)) {
+  if (Array.isArray(out.permissions.deny) && RETIRED_DENY.every((r) => out.permissions.deny.includes(r))) {
     out.permissions.deny = out.permissions.deny.filter((r: string) => !RETIRED_DENY.includes(r));
     if (!out.permissions.deny.length) delete out.permissions.deny;
   }
@@ -127,7 +128,36 @@ export function placeSkill(root: string, name: string, fromDir: string): void {
 
 // ---------- install ----------
 
-export function cmdInstall(targetArg: string | undefined, o: { skill?: string } = {}): string {
+/** Folders the repo shares with the kit: update replaces the files the kit ships and leaves the rest. */
+const SHARED_DIRS = ['checks/', '.githooks/'];
+
+const skipped = (rel: string) => /(^|[\\/])(node_modules|\.git)([\\/]|$)/.test(rel) || /^[\\/]checks[\\/]local[\\/]/.test(rel);
+
+/** Does this repo already carry a Hero Factory kit.yaml (an earlier install), not a file of its own by that name? */
+function hasKitInstall(root: string): boolean {
+  try {
+    const y = parseYaml(readFileSync(join(root, 'kit.yaml'), 'utf8')) as Rec;
+    return y?.schema === 'kit/1' && Array.isArray(y.kit_paths) && typeof y.upstream === 'string';
+  } catch {
+    return false;
+  }
+}
+
+/** Kit files (under kit_paths) that exist in the repo with other content. */
+function clashes(src: string, root: string, paths: string[]): string[] {
+  const out: string[] = [];
+  const walk = (rel: string) => {
+    const from = join(src, rel);
+    if (skipped(`/${rel}`)) return;
+    if (statSync(from).isDirectory()) return readdirSync(from).sort().forEach((f) => walk(join(rel, f)));
+    const to = join(root, rel);
+    if (existsSync(to) && statSync(to).isFile() && !readFileSync(from).equals(readFileSync(to))) out.push(rel.split('\\').join('/'));
+  };
+  for (const p of paths) if (p !== SKILL && existsSync(join(src, p))) walk(p.replace(/\/$/, ''));
+  return out;
+}
+
+export function cmdInstall(targetArg: string | undefined, o: { skill?: string; force?: boolean } = {}): string {
   const src = kitSource();
   const target = resolve(targetArg ?? process.cwd());
   const top = run('git', ['rev-parse', '--show-toplevel'], { cwd: target });
@@ -139,6 +169,11 @@ export function cmdInstall(targetArg: string | undefined, o: { skill?: string } 
   const skill = o.skill ?? (existsSync(join(root, 'kit.yaml')) ? skillName(root) : 'hero');
   if (skill === 'hero' && existsSync(join(root, SKILL, 'SKILL.md')) && !isOurSkill(join(root, SKILL, 'SKILL.md'))) {
     throw new UserError('this repo already has its own .claude/skills/hero/. Install the kit under another name: install --skill hero-factory (then you say "hero-factory <id>" in chat)');
+  }
+  // a first install must not replace files the repo already has under the kit's names
+  if (!o.force && !hasKitInstall(root)) {
+    const clash = clashes(src, root, kit.kit_paths as string[]);
+    if (clash.length) throw new UserError(`install would overwrite ${clash.length} file(s) in this repo that the kit did not write:\n${clash.map((f) => `  ${f}`).join('\n')}\nNothing was changed. Move or rename them, or run install --force to overwrite them.`);
   }
   const done: string[] = [];
   for (const p of kit.kit_paths as string[]) {
@@ -195,7 +230,7 @@ export function cmdInit(root: string): string {
   const [maj, min] = process.versions.node.split('.').map(Number);
   if (maj < 22 || (maj === 22 && min < 18)) out.push(`! Node ${process.versions.node}: hero-factory needs 22.18 or later (TypeScript runs as is from 22.18).`);
   const hooks = g.ensureHooks(root, { evenWithoutDir: true });
-  if (hooks.on) out.push('Git hooks on (core.hooksPath = .githooks). They act only on Claude Code commits and pushes while a hero runs here: pre-commit runs check pr on staged files, pre-push refuses main. Your own commits and your hooks in .git/hooks run as before.');
+  if (hooks.on) out.push('Git hooks on (core.hooksPath = .githooks). They act only on Claude Code commits and pushes while a hero runs here: pre-commit runs check pr on staged files, pre-push refuses main. Your own commits are not checked, and your hooks in .git/hooks keep running.');
   else if (hooks.message) out.push(`! ${hooks.message}`);
   // the heroes branch: created on first use, but make it now so it is visible
   const fp = g.fetchHeroes(root);
@@ -212,7 +247,7 @@ export function cmdInit(root: string): string {
       const commit = g.gitOk(root, ['commit-tree', tree, '-m', 'heroes: start'], authorFallback(root)).trim();
       g.gitOk(root, ['update-ref', `refs/heads/${g.HEROES()}`, commit]);
       if (!g.offline() && g.hasOrigin(root)) {
-        const p = g.git(root, ['push', '-q', 'origin', `${commit}:refs/heads/${g.HEROES()}`]);
+        const p = g.gitNet(root, ['push', '-q', 'origin', `${commit}:refs/heads/${g.HEROES()}`]);
         out.push(p.status === 0 ? `Created and pushed the ${g.HEROES()} branch (hero records only; it never merges into main).` : `! Created ${g.HEROES()} locally; push failed: ${p.stderr.trim()}`);
       } else out.push(`Created ${g.HEROES()} locally${fp ? ` (${fp})` : ''}.`);
     } finally {
@@ -243,6 +278,19 @@ writes it (every turn is a commit); nothing here is merged into main.
 
 // ---------- update ----------
 
+/** Files the kit used to ship in a shared folder and no longer does (kit.yaml `retired:`). Only a path
+ *  inside a kit path, never checks/local/, is removed; anything else listed is ignored. */
+function removeRetired(root: string, retired: unknown, kitPaths: string[]): void {
+  if (!Array.isArray(retired)) return;
+  for (const p of retired as string[]) {
+    const rel = String(p).replace(/\/$/, '');
+    if (!rel || isAbsolute(rel) || rel.split(/[\\/]/).includes('..') || /^checks\/local(\/|$)/.test(rel)) continue;
+    if (!kitPaths.some((k) => rel === k.replace(/\/$/, '') || rel.startsWith(k.endsWith('/') ? k : `${k}/`))) continue;
+    g.git(root, ['rm', '-r', '-q', '--ignore-unmatch', '--', rel]);
+    rmSync(join(root, rel), { recursive: true, force: true });
+  }
+}
+
 export function cmdUpdate(root: string, o: { dryRun?: boolean } = {}): string {
   const kitFile = join(root, 'kit.yaml');
   if (!existsSync(kitFile)) throw new UserError('no kit.yaml here: install the kit first (npx hero-factory install)');
@@ -254,7 +302,7 @@ export function cmdUpdate(root: string, o: { dryRun?: boolean } = {}): string {
   // a fresh clone, not a fetch: a fetch fails when the two repos use different object formats
   // (SHA-1 and SHA-256), and a clone doesn't care
   const src = mkdtempSync(join(tmpdir(), 'hf-upstream-'));
-  const cl = run('git', ['clone', '-q', '--depth', '1', '--branch', 'main', /^[a-z]+:\/\//.test(upstream) || /^git@/.test(upstream) ? upstream : `file://${resolve(upstream)}`, src]);
+  const cl = run('git', ['clone', '-q', '--depth', '1', '--branch', 'main', /^[a-z]+:\/\//.test(upstream) || /^git@/.test(upstream) ? upstream : `file://${resolve(upstream)}`, src], { timeout: 60_000 });
   if (cl.status !== 0) throw new UserError(`could not clone ${upstream}: ${cl.stderr.trim()}`);
   const up = g.gitOk(src, ['rev-parse', 'HEAD']).trim();
   const upKit = parseYaml(readFileSync(join(src, 'kit.yaml'), 'utf8')) as Rec;
@@ -268,10 +316,14 @@ export function cmdUpdate(root: string, o: { dryRun?: boolean } = {}): string {
     for (const p of upKit.kit_paths as string[]) {
       if (p === SKILL && skill !== 'hero') continue; // the repo's own hero skill stays; ours is placed below
       const rel = p.replace(/\/$/, '');
-      g.git(root, ['rm', '-r', '-q', '--ignore-unmatch', '--', rel]);
-      rmSync(join(root, rel), { recursive: true, force: true });
-      if (existsSync(join(src, rel))) cpSync(join(src, rel), join(root, rel), { recursive: true, filter: (s) => !/(^|[\\/])(node_modules|\.git)([\\/]|$)/.test(s.slice(src.length)) && !/^[\\/]checks[\\/]local[\\/]/.test(s.slice(src.length)) });
+      // in a shared folder only the files the kit ships are replaced; the repo's own stay
+      if (!SHARED_DIRS.includes(p)) {
+        g.git(root, ['rm', '-r', '-q', '--ignore-unmatch', '--', rel]);
+        rmSync(join(root, rel), { recursive: true, force: true });
+      }
+      if (existsSync(join(src, rel))) cpSync(join(src, rel), join(root, rel), { recursive: true, filter: (s) => !skipped(s.slice(src.length)) });
     }
+    removeRetired(root, upKit.retired, upKit.kit_paths as string[]);
     if (skill !== 'hero') placeSkill(root, skill, join(src, SKILL));
     // keep the user's own checks exactly as they were
     if (g.git(root, ['cat-file', '-e', `${base}:checks/local`]).status === 0) {
