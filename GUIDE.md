@@ -151,12 +151,12 @@ into `main`. Once a session's context has grown by about 30% of the window, a ho
 to rewrite its brief and flush, and you start a fresh session with `hero <id>`. Two sessions can't
 write one hero at once: the second boots read-only, and a session that lost the lease can't push
 over the one that took it. If two computers create the same hero at once, the first push wins; the
-other keeps its folder as `missions/<id>.conflict-<time>` and gets the winner's. The hooks act only
-for the Claude session that runs the hero, so another Claude session in the same folder is left
+other keeps its folder as `missions/<id>.conflict-<time>` and gets the winner's. (If the loser's `new` never reached the remote, its next `boot` keeps the local copy in `.hero-factory/conflicts/` and says where.) The hooks act only
+for the Claude session that runs the hero (`boot` binds it from `CLAUDE_CODE_SESSION_ID`, else the first Stop does), so another Claude session in the same folder is left
 alone. If a boot couldn't push, its briefing says `local only`: no other clone can see the lease
 until a push succeeds. Hero records are scrubbed of anything that looks like a key, a token or
 personal contact data before each push, because on a public repo the `heroes` branch is public too;
-`init` and `new` warn when GitHub says the repo is public, and never block.
+`init` and `new` warn when GitHub (an origin on `github.com`) says the repo is public, and never block.
 Each turn pushes to that branch, so if your CI runs on every push, filter it to your code branches.
 
 **Programs check each step and leave receipts.** A receipt records which checks ran, on which

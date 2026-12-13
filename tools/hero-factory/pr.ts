@@ -31,8 +31,8 @@ export function cmdPr(root: string, o: { task: string; title: string; what: stri
   const body = prBody(root, wd, o);
   if (o.dryRun) return `${res.report}\n\n--- PR body (dry run, nothing opened) ---\n${body}`;
   if (g.offline()) throw new UserError('offline: cannot open a PR');
-  const push = g.gitNet(root, ['push', '-q', '-u', 'origin', `HEAD:refs/heads/${branch}`]);
-  if (push.status !== 0) throw new UserError(`could not push ${branch}: ${push.status === 124 ? g.timedOutAfter() : push.stderr.trim()}`);
+  const push = g.gitNet(root, ['push', '-q', '-u', 'origin', `HEAD:refs/heads/${branch}`], g.pushTimeout());
+  if (push.status !== 0) throw new UserError(`could not push ${branch}: ${push.status === 124 ? g.timedOutAfter(g.pushTimeout()) : push.stderr.trim()}`);
   let pr;
   try {
     pr = createPr(root, { title: o.title, head: branch, base: baseName, body });

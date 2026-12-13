@@ -371,7 +371,7 @@ test('boot that is not pushed says "local only" at the top; one that is pushed d
   assert.match(hf(lone, ['boot', 'launch-docs', '--request', 'x']).out, /\(local only: not pushed\)/);
 });
 
-test('boot binds the hero to no Claude session yet, also when it resumes', () => {
+test('boot binds the hero to no Claude session without CLAUDE_CODE_SESSION_ID, also when it resumes', () => {
   const { clones } = world(1);
   const c = clones[0];
   newHero(c);
@@ -404,4 +404,36 @@ test('new warns when the repo is public (and only then), never blocks, and does 
   assert.doesNotMatch(hf(c, ['new', 'two', 'm', '--done-when', 'd'], env(gh('priv', 'echo true'))).out, /This repo is public/);
   assert.doesNotMatch(hf(c, ['new', 'three', 'm', '--done-when', 'd'], env(gh('bad', 'echo "gh: HTTP 404" >&2; exit 1'))).out, /This repo is public/);
   assert.doesNotMatch(hf(c, ['new', 'four', 'm', '--done-when', 'd'], env(gh('pub', 'echo false'), { HERO_FACTORY_OFFLINE: '1' })).out, /This repo is public/);
+});
+
+test('an unpushed new is not overwritten by a boot that finds another clone\'s hero of the same id: the local folder is kept and the briefing says where', () => {
+  const { clones } = world(2);
+  const [a, b] = clones;
+  assert.equal(hf(b, ['new', 'same', 'second mission', '--done-when', 'd'], { HERO_FACTORY_OFFLINE: '1' }).status, 0);
+  assert.equal(hf(a, ['new', 'same', 'first mission', '--done-when', 'd']).status, 0);
+  const r = hf(b, ['boot', 'same', '--request', 'x']);
+  assert.equal(r.status, 0, r.err);
+  assert.match(r.out, /Mission:\*\* first mission/);
+  const m = r.out.match(/the local copy is kept in (\.hero-factory\/conflicts\/same-\d+)/);
+  assert.ok(m, r.out);
+  assert.equal(y(join(b, m![1], 'hero.yaml')).mission, 'second mission');
+});
+
+test('the public check asks GitHub only for a GitHub origin (or HERO_FACTORY_REPO)', () => {
+  const { clones, top } = world(1);
+  const c = clones[0];
+  const log = join(top, 'gh-called');
+  const gh = join(top, 'gh');
+  writeFileSync(gh, `#!/bin/sh\ntouch "${log}"\necho false\n`, { mode: 0o755 });
+  const env = { HERO_FACTORY_GH: gh };
+  // a local-path origin (the world's own)
+  assert.equal(hf(c, ['new', 'one', 'm', '--done-when', 'd'], env).status, 0);
+  assert.ok(!existsSync(log), 'local path origin');
+  git(c, 'remote', 'set-url', 'origin', 'https://gitlab.com/o/r.git');
+  const r = hf(c, ['new', 'two', 'm', '--done-when', 'd'], { ...env, HERO_FACTORY_NET_TIMEOUT_MS: '500' });
+  assert.doesNotMatch(r.out, /This repo is public/);
+  assert.ok(!existsSync(log), 'gitlab origin');
+  const g = hf(c, ['new', 'three', 'm', '--done-when', 'd'], { ...env, HERO_FACTORY_REPO: 'o/r', HERO_FACTORY_NET_TIMEOUT_MS: '500' });
+  assert.match(g.out, /This repo is public/);
+  assert.ok(existsSync(log));
 });

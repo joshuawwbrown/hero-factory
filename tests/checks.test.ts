@@ -290,6 +290,6 @@ test('check pr fails, rather than passing on zero paths, when git cannot list th
   for (const base of ['nosuchref', '']) {
     const r = hf(c, ['check', 'pr', '--base', base]);
     assert.equal(r.status, 1, `base "${base}": ${r.out}${r.err}`);
-    assert.match(r.err, /git diff .*failed/);
+    assert.match(r.err, base ? /--base nosuchref is not a commit/ : /git diff .*failed/);
   }
 });

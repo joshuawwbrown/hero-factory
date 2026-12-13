@@ -155,11 +155,15 @@ export function cmdNew(root: string, id: string, mission: string, opts: { doneWh
     let keep = join(root, 'missions', stamp);
     for (let i = 2; existsSync(keep); i++) keep = join(root, 'missions', `${stamp}-${i}`);
     renameSync(dir, keep);
-    g.materialize(root, seen, id);
+    try {
+      g.materialize(root, seen, id);
+    } catch (err) {
+      throw new UserError(`hero ${id} was just created by another session; yours is kept in ${relative(root, keep)}; theirs could not be fetched: ${(err as Error).message}`);
+    }
     throw new UserError(`hero ${id} was just created by another session; yours is kept in ${relative(root, keep)}; boot ${id} to see theirs`);
   }
   const l = readLocal(root);
-  (l.synced ??= {})[id] = c.tree;
+  if (c.pushed) (l.synced ??= {})[id] = c.tree;
   writeLocal(root, l);
   const lines = [`Created missions/${id}/ and filed Q-001 (done when). Next: node tools/hero-factory.ts boot ${id} --request "<what the human said>"`];
   lines.push(pushLine(c, unreachable));
@@ -269,7 +273,7 @@ export function cmdBoot(root: string, id: string, request: string, opts: { takeO
     }
     unreachable.push(`git push ${g.HEROES()}: ${c.problem}`);
   }
-  writeLocal(root, { ...readLocal(root), session: { hero: id, id: sid, claude: null }, synced: { ...(readLocal(root).synced ?? {}), [id]: c.tree } });
+  writeLocal(root, { ...readLocal(root), session: { hero: id, id: sid, claude: process.env.CLAUDE_CODE_SESSION_ID || null }, last_prompt: now(), synced: { ...(readLocal(root).synced ?? {}), [id]: c.tree } });
   return briefing(root, id, { mode: 'WRITING', session: sid, unreachable, notes, request, localOnly: !c.pushed });
 }
 

@@ -21,12 +21,15 @@ export const netTimeout = () => Number(process.env.HERO_FACTORY_NET_TIMEOUT_MS ?
 
 /** A network git call. A timeout (status 124) is reported like being offline, so the turn is kept
  *  locally and pushed by the next turn or boot. */
-export function gitNet(root: string, args: string[]) {
-  return git(root, args, undefined, undefined, netTimeout());
+export function gitNet(root: string, args: string[], timeout = netTimeout()) {
+  return git(root, args, undefined, undefined, timeout);
 }
 
 /** "timed out after N s", for a network call that hit netTimeout. */
-export const timedOutAfter = () => `timed out after ${Math.round(netTimeout() / 1000)} s`;
+export const timedOutAfter = (timeout = netTimeout()) => `timed out after ${Math.round(timeout / 1000)} s`;
+
+/** A push of a change's branch runs the repo's own pre-push hook, outside any Claude hook: allow it longer. */
+export const pushTimeout = () => 6 * netTimeout();
 const timedOut = (what: string) => `offline: git ${what} ${timedOutAfter()}`;
 
 export function gitOk(root: string, args: string[], env?: NodeJS.ProcessEnv): string {

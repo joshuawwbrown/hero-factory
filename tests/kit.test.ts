@@ -13,10 +13,19 @@ function booted(opts = { checks: false }) {
   return { c, origin, top };
 }
 
+/** Boot counts as the prompt it answers; forget that, for tests that start from "no prompt yet". */
+function noPromptYet(c: string) {
+  const f = join(c, '.hero-factory/local.json');
+  const l = JSON.parse(readFileSync(f, 'utf8'));
+  delete l.last_prompt;
+  writeFileSync(f, JSON.stringify(l));
+}
+
 const hook = (c: string, ev: string, input: object, env = {}) => hf(c, ['hook', ev], env, JSON.stringify(input));
 
 test('Stop hook: blocks once when the human\'s message has no turn, then lets go', () => {
   const { c } = booted();
+  noPromptYet(c);
   assert.equal(hook(c, 'stop', {}).out, '', 'no prompt yet: nothing to record');
   hook(c, 'prompt', { prompt: 'carry on' });
   const r = hook(c, 'stop', { stop_hook_active: false });
@@ -29,6 +38,7 @@ test('Stop hook: blocks once when the human\'s message has no turn, then lets go
 
 test('Stop hook: nudges a flush once when the context has grown 30% of the window since the session started', () => {
   const { c, top } = booted();
+  noPromptYet(c);
   const t = join(top, 'transcript.jsonl');
   const usage = (n: number) => JSON.stringify({ type: 'assistant', message: { usage: { input_tokens: 10, cache_read_input_tokens: n, cache_creation_input_tokens: 500, output_tokens: 200 } } });
   writeFileSync(t, [JSON.stringify({ type: 'user', message: { content: 'hi' } }), usage(87_000)].join('\n') + '\n');
@@ -545,6 +555,7 @@ test('update removes the files kit.yaml lists as retired, and only those', () =>
 
 test('hooks act only for the Claude session that runs the hero: another session in the folder is ignored', () => {
   const { c, origin } = booted();
+  noPromptYet(c);
   const local = () => JSON.parse(readFileSync(join(c, '.hero-factory/local.json'), 'utf8'));
   assert.equal(local().session.claude, null);
   // an old-style call without a session id leaves it unbound
@@ -588,4 +599,31 @@ test('init warns when the repo is public, and only then; a failing gh or offline
   assert.doesNotMatch(run('echo true').out, /This repo is public/);
   assert.doesNotMatch(run('exit 1').out, /This repo is public/);
   assert.doesNotMatch(run('echo false', { HERO_FACTORY_OFFLINE: '1' }).out, /This repo is public/);
+});
+
+test('boot binds the hero to the Claude session from CLAUDE_CODE_SESSION_ID; another session\'s stop is ignored, the bound one is enforced', () => {
+  const { c } = booted();
+  const local = () => JSON.parse(readFileSync(join(c, '.hero-factory/local.json'), 'utf8'));
+  assert.equal(hf(c, ['boot', 'h1', '--request', 'again'], { CLAUDE_CODE_SESSION_ID: 'A' }).status, 0);
+  assert.equal(local().session.claude, 'A');
+  assert.ok(local().last_prompt, 'boot counts as the prompt it answers');
+  // a stop from another session neither binds nor blocks
+  assert.equal(hook(c, 'stop', { session_id: 'B' }).out, '');
+  assert.equal(local().session.claude, 'A');
+  // the bound one has no turn since boot: blocked
+  assert.equal(JSON.parse(hook(c, 'stop', { session_id: 'A' }).out).decision, 'block');
+});
+
+test('resume in a new Claude session: boot rebinds it and its stop is enforced', () => {
+  const { c } = booted();
+  const local = () => JSON.parse(readFileSync(join(c, '.hero-factory/local.json'), 'utf8'));
+  const l = local();
+  l.session.claude = 'dead';
+  delete l.last_prompt;
+  writeFileSync(join(c, '.hero-factory/local.json'), JSON.stringify(l));
+  assert.match(hf(c, ['boot', 'h1', '--request', 'resume'], { CLAUDE_CODE_SESSION_ID: 'new' }).out, /Resumed S-0001/);
+  assert.equal(local().session.claude, 'new');
+  assert.ok(local().last_prompt);
+  assert.equal(hook(c, 'stop', { session_id: 'dead' }).out, '');
+  assert.equal(JSON.parse(hook(c, 'stop', { session_id: 'new' }).out).decision, 'block');
 });

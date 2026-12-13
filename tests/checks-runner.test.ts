@@ -262,6 +262,36 @@ test('pr: a push that hangs times out with the reason', () => {
   const t0 = Date.now();
   const r = hf(c, PR, { HERO_FACTORY_NET_TIMEOUT_MS: '1500', HERO_FACTORY_REPO: 'o/r' });
   assert.notEqual(r.status, 0);
-  assert.match(r.err, /could not push docs\/setup: timed out after 2 s/);
+  assert.match(r.err, /could not push docs\/setup: timed out after 9 s/); // pushes get 6 x the net timeout: a pre-push hook may be slow
   assert.ok(Date.now() - t0 < 25_000);
+});
+
+test('a mistyped --base is a plain error and leaves a valid receipt alone', () => {
+  const { c } = booted();
+  hf(c, ['put', `${TASK}/spec.yaml`, JSON.stringify(spec)]);
+  addCheck(c, 'spec', 'ok.sh', 'exit 0\n');
+  const receipt = join(c, TASK, 'receipts/spec.yaml');
+  assert.equal(hf(c, ['check', 'spec', '--task', TASK]).status, 0);
+  const before = readFileSync(receipt, 'utf8');
+  const r = hf(c, ['check', 'spec', '--task', TASK, '--base', 'no-such-ref']);
+  assert.notEqual(r.status, 0);
+  assert.match(r.err, /--base no-such-ref is not a commit in this repo/);
+  assert.equal(readFileSync(receipt, 'utf8'), before);
+});
+
+test('--staged on a stage other than pr is a normal run: it writes its receipt', () => {
+  const { c } = booted();
+  hf(c, ['put', `${TASK}/spec.yaml`, JSON.stringify(spec)]);
+  addCheck(c, 'spec', 'ok.sh', 'exit 0\n');
+  const r = hf(c, ['check', 'spec', '--task', TASK, '--staged']);
+  assert.equal(r.status, 0, r.out);
+  assert.doesNotMatch(r.out, /No receipt/);
+  assert.ok(existsSync(join(c, TASK, 'receipts/spec.yaml')));
+});
+
+test('pr stops when a check moved HEAD', () => {
+  const c = readyForPr(['commits.sh', 'git commit -q --allow-empty -m moved; exit 0\n']);
+  const r = hf(c, [...PR, '--dry-run']);
+  assert.notEqual(r.status, 0);
+  assert.match(r.err, /the checks changed the working tree \(or HEAD\)/);
 });

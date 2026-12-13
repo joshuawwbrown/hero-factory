@@ -6,7 +6,7 @@ import { basename, extname, join, resolve, relative } from 'node:path';
 import { parseYaml, readRecord, tryRead, writeRecord, type Rec } from './records.ts';
 import { FINDING_SPEC, STAGES, validateWith, type Stage } from './schemas.ts';
 import { now, run, UserError, isDir } from './util.ts';
-import { changedFiles, mergeBase, stagedFiles } from './git.ts';
+import { changedFiles, git, mergeBase, stagedFiles } from './git.ts';
 import { stageShas } from './receipts.ts';
 import { readLocal } from './hero.ts';
 
@@ -155,7 +155,12 @@ export function cmdCheck(root: string, stage: string, o: { task?: string; base?:
     const need = st === 'spec' ? 'spec.yaml' : 'review.yaml';
     if (!existsSync(join(wd, need))) throw new UserError(`no ${need} in ${relative(root, wd)} yet; write it with node tools/hero-factory.ts put`);
   }
-  const partial = !!(o.paths?.length || o.staged);
+  const partial = !!(o.paths?.length || (o.staged && st === 'pr')); // --staged narrows paths only for pr
+  if (o.base) {
+    // a mistyped base is a plain error, before anything that could clear a receipt
+    const v = git(root, ['rev-parse', '--verify', '-q', `${o.base}^{commit}`]);
+    if (v.status !== 0) throw new UserError(`--base ${o.base} is not a commit in this repo`);
+  }
   const track = !!wd && !o.noReceipt && !partial; // only then does a run write or clear a receipt
   try {
     return runStage(root, st, wd, o, partial, track);
@@ -182,7 +187,7 @@ function dropReceipt(root: string, wd: string, st: Stage, given?: string): void 
 
 function runStage(root: string, st: Stage, wd: string | null, o: { task?: string; base?: string; paths?: string[]; staged?: boolean; noReceipt?: boolean }, partial: boolean, track: boolean): CheckResult {
   const base = o.base ?? mergeBase(root);
-  const paths = o.paths?.length ? o.paths : stagePaths(root, st, wd, base, !!o.staged);
+  const paths = o.paths?.length ? o.paths : stagePaths(root, st, wd, base, !!o.staged && st === 'pr');
   const checks = listChecks(root, st);
   // no checks would pass vacuously, and a receipt would vouch for nothing
   if (!checks.length) throw new UserError(`no checks found for ${st} (looked in ${STAGE_DIRS[st].map((d) => `checks/${d}/ and checks/local/${d}/`).join(', ')}): the kit's checks are missing or all turned off`);

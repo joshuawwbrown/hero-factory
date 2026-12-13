@@ -1,6 +1,6 @@
 // GitHub through its REST API only (`gh api`), because some environments refuse `gh pr`.
 import { run } from './util.ts';
-import { offline, originSlug } from './git.ts';
+import { git, offline, originSlug } from './git.ts';
 
 function gh(args: string[], input?: string) {
   const bin = process.env.HERO_FACTORY_GH || 'gh';
@@ -38,8 +38,14 @@ export function createPr(root: string, o: { title: string; head: string; base: s
   return { number: got.number, url: got.html_url, body: got.body ?? '', readBack };
 }
 
+/** True when the origin is plainly GitHub's (or HERO_FACTORY_REPO names the repo, as in the cloud proxy). */
+function isGitHub(root: string): boolean {
+  return !!process.env.HERO_FACTORY_REPO || /github\.com/.test(git(root, ['remote', 'get-url', 'origin']).stdout);
+}
+
 /** 'public' or 'private' as GitHub says, or null when it cannot be told (any error). */
 export function repoVisibility(root: string): 'public' | 'private' | null {
+  if (!isGitHub(root)) return null;
   const slug = originSlug(root);
   if (!slug) return null;
   const r = gh(['api', `repos/${slug}`, '--jq', '.private']);
