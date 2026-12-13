@@ -226,7 +226,9 @@ export function cmdBoot(root: string, id: string, request: string, opts: { takeO
   try {
     // a retry builds on a newer tip: if this hero's folder changed there, another session booted or wrote first
     c = g.commitHero(root, id, `hero ${id}: boot ${sid}`, (tip) => {
-      if (tip !== before && g.commitTree(root, tip, id) !== g.commitTree(root, before, id)) throw new Raced();
+      // (the tip may also be this boot's own commit, left by a push that failed after landing locally)
+      const there = g.commitTree(root, tip, id);
+      if (tip !== before && there !== g.commitTree(root, before, id) && there !== g.worktreeTree(root, id)) throw new Raced();
     });
   } catch (e) {
     if (!(e instanceof Raced)) throw e;
@@ -234,11 +236,12 @@ export function cmdBoot(root: string, id: string, request: string, opts: { takeO
     const theirs = tryRead(join(dir, 'lease.yaml'), 'lease/1');
     return briefing(root, id, { mode: 'READ-ONLY', reason: `another session${theirs?.session ? ` (${theirs.session})` : ''} just took the lease while this one booted. Do not write; run boot again to see the current state.`, unreachable, notes });
   }
-  if (!c.pushed && c.problem && !/offline|no origin/.test(c.problem)) {
-    // someone else may have taken it: re-read what is on the branch
-    g.fetchHeroes(root);
+  if (!c.pushed && c.problem && !/^(offline|no origin remote)$/.test(c.problem)) {
+    // someone else may have taken it: re-read what is on the branch (not after a timeout: it would only wait again)
+    const timedOut = c.problem.startsWith('offline:');
+    if (!timedOut) g.fetchHeroes(root);
     const tipNow = g.heroesTip(root);
-    if (tipNow && tipNow !== before) {
+    if (!timedOut && tipNow && tipNow !== before) {
       g.materialize(root, tipNow, id);
       const theirs = tryRead(join(dir, 'lease.yaml'), 'lease/1');
       if (leaseLive(theirs) && theirs!.session !== sid) {

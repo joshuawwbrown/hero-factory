@@ -20,7 +20,7 @@ export function git(root: string, args: string[], env?: NodeJS.ProcessEnv, input
 export const netTimeout = () => Number(process.env.HERO_FACTORY_NET_TIMEOUT_MS ?? 10_000);
 
 /** A network git call. A timeout (status 124) is reported like being offline, so the turn is kept
- *  locally and pushed at the next boot. */
+ *  locally and pushed by the next turn or boot. */
 export function gitNet(root: string, args: string[]) {
   return git(root, args, undefined, undefined, netTimeout());
 }

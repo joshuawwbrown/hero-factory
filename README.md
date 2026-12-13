@@ -70,7 +70,7 @@ your project's folder. The [guide](GUIDE.md#install) has the other cases.
 
 ## What it changes in your project
 
-- **One pull request to start.** The install adds about 70 small files: the tool, its checks,
+- **One pull request to start.** The install adds about 60 small files: the tool, its checks,
   and instructions for Claude. You see them all in the pull request before you merge.
 - **Its notes live on their own branch.** The hero keeps its memory on a separate `heroes`
   branch, which never mixes with your code. That is why it remembers across sessions and

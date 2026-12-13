@@ -152,6 +152,38 @@ test('a stalled fetch or push times out and is treated as offline: the turn is k
   assert.match(git(c, 'show', 'heroes:missions/launch-docs/journal/S-0001.yaml'), /asked: x/);
 });
 
+test('a boot whose push times out says so, and the lease is not pretended pushed', () => {
+  const { clones, origin } = world(1);
+  const c = clones[0];
+  newHero(c);
+  git(c, 'config', 'remote.origin.receivepack', 'sleep 30 #'); // fetch works, push never answers
+  const b = hf(c, ['boot', 'launch-docs', '--request', 'x'], { HERO_FACTORY_NET_TIMEOUT_MS: '1500' });
+  assert.equal(b.status, 0, b.err);
+  assert.match(b.out, /WRITING as S-0001/);
+  assert.match(b.out, /git push heroes: offline: git push timed out/);
+  assert.doesNotMatch(git(origin, 'ls-tree', '-r', '--name-only', 'heroes'), /S-0001/); // the boot was not pushed
+});
+
+test('boot is not read-only against its own commit when the retry cannot fetch', () => {
+  const { clones, origin, top } = world(2);
+  const [a, b] = clones;
+  newHero(a);
+  hf(a, ['boot', 'launch-docs', '--request', 'first']);
+  hf(a, ['flush', 'launch-docs']);
+  hf(b, ['list']);
+  // while b's boot pushes, another hero lands on origin and the retry's fetch then fails
+  hf(a, ['new', 'other', 'm', '--done-when', 'd']);
+  const hooks = join(top, 'bhooks');
+  mkdirSync(hooks);
+  writeFileSync(join(hooks, 'pre-push'), `#!/bin/sh\n[ -f "${top}/raced" ] && exit 0\ntouch "${top}/raced"\nunset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_PREFIX\ncd "${a}" && HERO_FACTORY_GH=/nonexistent-gh CLAUDE_PROJECT_DIR= "${process.execPath}" "${CLI}" boot other --request k > /dev/null 2>&1\ngit -C "${b}" config remote.origin.url "${top}/gone.git"\nexit 0\n`);
+  chmodSync(join(hooks, 'pre-push'), 0o755);
+  git(b, 'config', 'core.hooksPath', hooks);
+  const rb = hf(b, ['boot', 'launch-docs', '--request', 'from b']);
+  git(b, 'config', 'remote.origin.url', origin);
+  assert.match(rb.out, /WRITING as S-0002/);
+  assert.doesNotMatch(rb.out, /READ-ONLY/);
+});
+
 test('two heroes from two checkouts keep each other\'s folders', () => {
   const { clones, origin } = world(2);
   const [a, b] = clones;

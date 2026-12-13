@@ -3,7 +3,7 @@
 import { detectLint, SETTINGS_FILE, settingsTemplate } from './settings.ts';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, relative, resolve } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseYaml, readRecord, type Rec } from './records.ts';
 import { run, UserError, now, skillName } from './util.ts';
@@ -278,6 +278,19 @@ writes it (every turn is a commit); nothing here is merged into main.
 
 // ---------- update ----------
 
+/** Files the kit used to ship in a shared folder and no longer does (kit.yaml `retired:`). Only a path
+ *  inside a kit path, never checks/local/, is removed; anything else listed is ignored. */
+function removeRetired(root: string, retired: unknown, kitPaths: string[]): void {
+  if (!Array.isArray(retired)) return;
+  for (const p of retired as string[]) {
+    const rel = String(p).replace(/\/$/, '');
+    if (!rel || isAbsolute(rel) || rel.split(/[\\/]/).includes('..') || /^checks\/local(\/|$)/.test(rel)) continue;
+    if (!kitPaths.some((k) => rel === k.replace(/\/$/, '') || rel.startsWith(k.endsWith('/') ? k : `${k}/`))) continue;
+    g.git(root, ['rm', '-r', '-q', '--ignore-unmatch', '--', rel]);
+    rmSync(join(root, rel), { recursive: true, force: true });
+  }
+}
+
 export function cmdUpdate(root: string, o: { dryRun?: boolean } = {}): string {
   const kitFile = join(root, 'kit.yaml');
   if (!existsSync(kitFile)) throw new UserError('no kit.yaml here: install the kit first (npx hero-factory install)');
@@ -310,6 +323,7 @@ export function cmdUpdate(root: string, o: { dryRun?: boolean } = {}): string {
       }
       if (existsSync(join(src, rel))) cpSync(join(src, rel), join(root, rel), { recursive: true, filter: (s) => !skipped(s.slice(src.length)) });
     }
+    removeRetired(root, upKit.retired, upKit.kit_paths as string[]);
     if (skill !== 'hero') placeSkill(root, skill, join(src, SKILL));
     // keep the user's own checks exactly as they were
     if (g.git(root, ['cat-file', '-e', `${base}:checks/local`]).status === 0) {

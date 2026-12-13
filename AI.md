@@ -23,13 +23,14 @@ Node 22.18 or later, and the GitHub CLI (`gh`) to open pull requests.
 CLI, which copies files into the working tree of the current repository (`cmdInstall` in
 `tools/hero-factory/kit.ts`). The command does not commit, push or open a pull request; the
 README suggests committing the result on a branch and merging it by pull request. In an empty
-repository, version 0.1.0 writes 68 files, about 200 KB.
+repository, version 0.1.0 writes 62 files, about 200 KB.
 
 Before writing anything, the install lists the kit's files that already exist in the repository
 with different content and stops if there are any, unless the repository holds a Hero Factory
 `kit.yaml` from an earlier install. `install --force` overwrites them. `hero-factory update`
 replaces only the files the kit ships; the repository's own files in `checks/` and `.githooks/`
-stay, and `checks/local/` is never touched.
+stay, and `checks/local/` is never touched. A file the kit used to ship and no longer does is
+removed only if the upstream `kit.yaml` lists it under `retired:` (empty in 0.1.0).
 
 | Path | Effect |
 |---|---|
@@ -40,8 +41,8 @@ stay, and `checks/local/` is never touched.
 | `playbooks/change.md`, `kit.yaml` | The steps for one change; the kit's version and file list. |
 | `AGENTS.md` | The hero's rules. If the repository has its own `AGENTS.md`, the rules go to `HERO-FACTORY.md` and one line naming that file is appended to `AGENTS.md`. |
 | `CLAUDE.md` | One line appended: `@AGENTS.md` (or `@HERO-FACTORY.md`). |
-| `.claude/settings.json` | Merged: two allow rules (`Bash(node tools/hero-factory.ts *)`, `Bash(npx hero-factory *)`) and five hooks. Existing entries are kept, except 20 deny rules that earlier kit versions added (`RETIRED_DENY` in `kit.ts`, for example `Bash(git reset --hard *)`); those are removed if present. |
-| `.githooks/` | `pre-commit`, `pre-push`, and 14 pass-through scripts for the clone's other hooks (`commit-msg`, `post-commit`, `post-checkout` and others). Not used until a hero boots in the clone. |
+| `.claude/settings.json` | Merged: two allow rules (`Bash(node tools/hero-factory.ts *)`, `Bash(npx hero-factory *)`) and five hooks. Existing entries are kept, except 20 deny rules that earlier kit versions added (`RETIRED_DENY` in `kit.ts`, for example `Bash(git reset --hard *)`); those are removed only if all 20 are present (a settings file that has some of them keeps them). |
+| `.githooks/` | `pre-commit`, `pre-push`, and 8 pass-through scripts for the clone's other common hooks (`commit-msg`, `post-commit`, `post-checkout` and others). Not used until a hero boots in the clone. |
 | `.github/workflows/hero-factory.yml` | A GitHub Action that runs `check pr` on every pull request, with `contents: read`. |
 | `hero-factory.yaml` | Settings: model per role, linters, checks turned off. Written once. |
 | `.gitignore` | Adds `node_modules/`, `.hero-factory/`, `/missions/`. |
@@ -92,15 +93,14 @@ Source: `tools/hero-factory/hero.ts`, `git.ts`, `secrets.ts`.
   command in the kit merges it.
 - Records are pushed to `origin` at `new`, `boot`, each `turn`, each saved reply and `flush`:
   typically two pushes per turn. CI that runs on a push to any branch runs for each. A fetch or
-  push that takes more than 10 seconds counts as offline: the record is committed locally and
-  pushed at the next boot.
+  push that takes more than 10 seconds counts as offline: the record is committed locally, the
+  boot or turn output says it was not pushed and why, and the next turn (or boot) pushes it.
 - `boot` sets `core.hooksPath` to `.githooks` if it is unset. The clone's own hooks in
-  `.git/hooks` keep running: `.githooks/` passes through `applypatch-msg`, `pre-applypatch`,
-  `post-applypatch`, `prepare-commit-msg`, `commit-msg`, `post-commit`, `pre-rebase`,
-  `post-checkout`, `post-merge`, `pre-merge-commit`, `post-rewrite`, `push-to-checkout`,
-  `pre-auto-gc` and `sendemail-validate`, and `pre-commit` and `pre-push` run theirs first. Hooks
-  of other types (`reference-transaction`, for example) stop running; the boot output lists the
-  ones present. If `core.hooksPath` is already set (husky, lefthook), `boot` leaves it and prints
+  `.git/hooks` keep running: `.githooks/` passes through `prepare-commit-msg`, `commit-msg`,
+  `post-commit`, `pre-rebase`, `post-checkout`, `post-merge`, `pre-merge-commit` and
+  `post-rewrite`, and `pre-commit` and `pre-push` run theirs first. Hooks of other types
+  (`reference-transaction`, `applypatch-msg` and `sendemail-validate`, for example) stop running;
+  the boot output lists the ones present. If `core.hooksPath` is already set (husky, lefthook), `boot` leaves it and prints
   that the kit's git hooks are not running; the existing hooks can call them.
 - Before each commit, every text file in the hero's folder (any extension; files containing NUL
   bytes are skipped) is scrubbed with the patterns in `secrets.ts`: common key and

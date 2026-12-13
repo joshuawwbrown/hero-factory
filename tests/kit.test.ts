@@ -431,7 +431,7 @@ test('PreToolUse on Agent: no hold on ordinary sessions', () => {
   assert.equal(r.out, '', 'no hero here: the writer is just an agent');
 });
 
-const OWN_HOOKS = ['applypatch-msg', 'pre-applypatch', 'post-applypatch', 'prepare-commit-msg', 'commit-msg', 'post-commit', 'pre-rebase', 'post-checkout', 'post-merge', 'pre-merge-commit', 'post-rewrite', 'push-to-checkout', 'pre-auto-gc', 'sendemail-validate'];
+const OWN_HOOKS = ['prepare-commit-msg', 'commit-msg', 'post-commit', 'pre-rebase', 'post-checkout', 'post-merge', 'pre-merge-commit', 'post-rewrite'];
 
 test('git hooks: each hook the kit passes through runs the clone\'s own, with its arguments, stdin and exit status', () => {
   const { c } = booted();
@@ -464,11 +464,12 @@ test('git hooks: turning them on says the clone\'s hooks keep running and names 
   cpSync(join(KIT, '.githooks'), join(c, '.githooks'), { recursive: true });
   writeFileSync(join(c, '.git', 'hooks', 'post-commit'), '#!/bin/sh\n');
   writeFileSync(join(c, '.git', 'hooks', 'reference-transaction'), '#!/bin/sh\n');
+  for (const f of ['push-to-checkout', 'pre-applypatch', 'sendemail-validate']) writeFileSync(join(c, '.git', 'hooks', f), '#!/bin/sh\n');
   const n = hf(c, ['new', 'h1', 'mission', '--done-when', 'done']);
   const r = hf(c, ['boot', 'h1', '--request', 'x']);
   const text = n.out + n.err + r.out + r.err;
   assert.match(text, /Your own hooks in \.git\/hooks keep running/);
-  assert.match(text, /\(reference-transaction\) no longer run/);
+  assert.match(text, /\((reference-transaction|push-to-checkout|pre-applypatch|sendemail-validate)(, (reference-transaction|push-to-checkout|pre-applypatch|sendemail-validate)){3}\) no longer run/);
   assert.doesNotMatch(text, /post-commit[,)]/);
   assert.match(readFileSync(join(KIT, 'kit.yaml'), 'utf8'), /^  - \.githooks\/$/m, 'the hooks are kit files');
 });
@@ -520,4 +521,24 @@ test('update keeps the repo\'s own files in checks/ and .githooks/, and checks/l
   assert.equal(git(app, 'diff', '--name-status', '--diff-filter=D', `main...${branch}`), '', 'nothing of the repo\'s is deleted');
   assert.ok(git(app, 'diff', '--name-only', `main...${branch}`).split('\n').includes('checks/pr/file-size.ts'), 'the kit\'s own file is replaced');
   for (const f of ['checks/smoke.sh', 'checks/pr/ours.sh', '.githooks/pre-receive', 'checks/local/pr/mine.sh']) assert.equal(sh(app, 'git', ['cat-file', '-e', `${branch}:${f}`]).status, 0, f);
+});
+
+test('update removes the files kit.yaml lists as retired, and only those', () => {
+  const up = mkdtempSync(join(tmpdir(), 'hf-up-'));
+  cpSync(KIT, up, { recursive: true, filter: (s) => !/node_modules|[\\/]\.git([\\/]|$)|[\\/]dist([\\/]|$)/.test(s) });
+  writeFileSync(join(up, 'kit.yaml'), readFileSync(join(up, 'kit.yaml'), 'utf8').replace(/^version: .*$/m, 'version: 0.2.0').replace(/^retired: .*$/m, 'retired: [checks/pr/old.ts, checks/local/pr/mine.sh, ../outside]'));
+  git(up, 'init', '-q', '-b', 'main');
+  git(up, 'add', '-A');
+  git(up, '-c', 'user.name=u', '-c', 'user.email=u@example.invalid', 'commit', '-q', '-m', 'kit 0.2.0');
+  const app = appRepo();
+  hf(app, ['install', app]);
+  writeFileSync(join(app, 'checks/pr/old.ts'), '// shipped by an earlier kit\n');
+  writeFileSync(join(app, 'checks/pr/ours.sh'), 'OUR pr check\n');
+  git(app, 'add', '-A');
+  git(app, 'commit', '-q', '-m', 'install kit');
+  const r = hf(app, ['update', '--dry-run'], { HERO_FACTORY_UPSTREAM: up, HERO_FACTORY_BASE: 'main' });
+  assert.equal(r.status, 0, r.err);
+  const branch = git(app, 'branch', '--list', 'hero-factory/update-*').replace('*', '').trim();
+  assert.equal(git(app, 'diff', '--name-status', '--diff-filter=D', `main...${branch}`), 'D\tchecks/pr/old.ts');
+  for (const f of ['checks/pr/ours.sh', 'checks/local/pr/mine.sh']) assert.equal(sh(app, 'git', ['cat-file', '-e', `${branch}:${f}`]).status, 0, f);
 });
