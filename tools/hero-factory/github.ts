@@ -21,6 +21,7 @@ export interface OpenedPr {
   number: number;
   url: string;
   body: string;
+  readBack: boolean; // false: GitHub's copy could not be read, so body is what the creation response said
 }
 
 export function createPr(root: string, o: { title: string; head: string; base: string; body: string }): OpenedPr {
@@ -32,6 +33,7 @@ export function createPr(root: string, o: { title: string; head: string; base: s
   const pr = JSON.parse(r.stdout);
   // read it back: the PR as GitHub has it, not as we sent it
   const back = gh(['api', `repos/${slug}/pulls/${pr.number}`]);
-  const got = back.status === 0 ? JSON.parse(back.stdout) : pr;
-  return { number: got.number, url: got.html_url, body: got.body ?? '' };
+  const readBack = back.status === 0;
+  const got = readBack ? JSON.parse(back.stdout) : pr;
+  return { number: got.number, url: got.html_url, body: got.body ?? '', readBack };
 }

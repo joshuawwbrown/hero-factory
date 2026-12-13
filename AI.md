@@ -23,19 +23,25 @@ Node 22.18 or later, and the GitHub CLI (`gh`) to open pull requests.
 CLI, which copies files into the working tree of the current repository (`cmdInstall` in
 `tools/hero-factory/kit.ts`). The command does not commit, push or open a pull request; the
 README suggests committing the result on a branch and merging it by pull request. In an empty
-repository, version 0.1.0 writes 54 files, about 190 KB.
+repository, version 0.1.0 writes 68 files, about 200 KB.
+
+Before writing anything, the install lists the kit's files that already exist in the repository
+with different content and stops if there are any, unless the repository holds a Hero Factory
+`kit.yaml` from an earlier install. `install --force` overwrites them. `hero-factory update`
+replaces only the files the kit ships; the repository's own files in `checks/` and `.githooks/`
+stay, and `checks/local/` is never touched.
 
 | Path | Effect |
 |---|---|
 | `tools/hero-factory.ts`, `tools/hero-factory/` | The CLI. Its first run does `npm install` of one dependency (`yaml`) into `tools/hero-factory/node_modules`. |
 | `checks/` | The check programs. `checks/local/` is the repository's own and is not overwritten. |
 | `.claude/skills/hero/` | The `hero` skill. If the repository has a different `hero` skill, the install stops; `--skill <name>` installs under another name. |
-| `.claude/agents/` | `researcher.md`, `writer.md`, `reviewer.md`. Existing files with these names are overwritten. |
+| `.claude/agents/` | `researcher.md`, `writer.md`, `reviewer.md`. A different file with one of these names stops the install; `--force` overwrites it. |
 | `playbooks/change.md`, `kit.yaml` | The steps for one change; the kit's version and file list. |
 | `AGENTS.md` | The hero's rules. If the repository has its own `AGENTS.md`, the rules go to `HERO-FACTORY.md` and one line naming that file is appended to `AGENTS.md`. |
 | `CLAUDE.md` | One line appended: `@AGENTS.md` (or `@HERO-FACTORY.md`). |
 | `.claude/settings.json` | Merged: two allow rules (`Bash(node tools/hero-factory.ts *)`, `Bash(npx hero-factory *)`) and five hooks. Existing entries are kept, except 20 deny rules that earlier kit versions added (`RETIRED_DENY` in `kit.ts`, for example `Bash(git reset --hard *)`); those are removed if present. |
-| `.githooks/` | `pre-commit` and `pre-push`. Not used until a hero boots in the clone. |
+| `.githooks/` | `pre-commit`, `pre-push`, and 14 pass-through scripts for the clone's other hooks (`commit-msg`, `post-commit`, `post-checkout` and others). Not used until a hero boots in the clone. |
 | `.github/workflows/hero-factory.yml` | A GitHub Action that runs `check pr` on every pull request, with `contents: read`. |
 | `hero-factory.yaml` | Settings: model per role, linters, checks turned off. Written once. |
 | `.gitignore` | Adds `node_modules/`, `.hero-factory/`, `/missions/`. |
@@ -51,9 +57,10 @@ Source: `.claude/settings.json`, `tools/hero-factory/hooks.ts`.
 - `CLAUDE.md` loads the hero's rules into each session. Their first lines say that sessions not
   running a hero are not bound by them.
 
-Commits and pushes made outside Claude Code: the git hooks run the clone's own
-`.git/hooks/pre-commit` or `pre-push`, then exit when the `CLAUDECODE` environment variable is
-unset (`.githooks/`).
+Commits and pushes made outside Claude Code: the `pre-commit` and `pre-push` hooks run the
+clone's own hook of that name, then exit when the `CLAUDECODE` environment variable is unset
+(`.githooks/`). The pass-through scripts (`commit-msg`, `post-commit` and the rest) only run the
+clone's own hook of that name.
 
 ## While a hero is running in a clone
 
@@ -84,23 +91,46 @@ Source: `tools/hero-factory/hero.ts`, `git.ts`, `secrets.ts`.
   CLI builds its commits with a private index, so the checked-out branch is not touched. No
   command in the kit merges it.
 - Records are pushed to `origin` at `new`, `boot`, each `turn`, each saved reply and `flush`:
-  typically two pushes per turn. CI that runs on a push to any branch runs for each.
-- `boot` sets `core.hooksPath` to `.githooks` if it is unset. Hooks in `.git/hooks` other than
-  `pre-commit` and `pre-push` (`commit-msg`, for example) then stop running; the boot output
-  lists them. If `core.hooksPath` is already set (husky, lefthook), `boot` leaves it and prints
+  typically two pushes per turn. CI that runs on a push to any branch runs for each. A fetch or
+  push that takes more than 10 seconds counts as offline: the record is committed locally and
+  pushed at the next boot.
+- `boot` sets `core.hooksPath` to `.githooks` if it is unset. The clone's own hooks in
+  `.git/hooks` keep running: `.githooks/` passes through `applypatch-msg`, `pre-applypatch`,
+  `post-applypatch`, `prepare-commit-msg`, `commit-msg`, `post-commit`, `pre-rebase`,
+  `post-checkout`, `post-merge`, `pre-merge-commit`, `post-rewrite`, `push-to-checkout`,
+  `pre-auto-gc` and `sendemail-validate`, and `pre-commit` and `pre-push` run theirs first. Hooks
+  of other types (`reference-transaction`, for example) stop running; the boot output lists the
+  ones present. If `core.hooksPath` is already set (husky, lefthook), `boot` leaves it and prints
   that the kit's git hooks are not running; the existing hooks can call them.
-- Before each commit, the records are scrubbed with the patterns in `secrets.ts`: common key and
+- Before each commit, every text file in the hero's folder (any extension; files containing NUL
+  bytes are skipped) is scrubbed with the patterns in `secrets.ts`: common key and
   token formats, `password: value` forms, addresses at consumer mail domains, and US-format phone
   numbers. Everything else, including plans, decisions, the hero's replies and work email
   addresses, is committed as written. On a public repository the `heroes` branch is public.
 - A second session that boots the same hero while its lease is live gets a read-only briefing,
   unless it passes `--take-over`.
 
+## Limits
+
+Source: `tools/hero-factory/hero.ts`, `pr.ts`, `checks.ts`, `kit.ts`, `.github/workflows/hero-factory.yml`.
+
+- The "human's words" on a decision, an answer or a waiver are typed into the CLI by the hero. They
+  are a record of what the hero reports the person said, not proof of it.
+- The pull request workflow runs the `check pr` programs that the pull request itself carries. A
+  change to those programs changes the check, so the workflow is a check and not a security gate.
+  Branch protection and the human's review of the pull request are what hold.
+- The gates cover the three subagents and `pr`. A hero that edits files itself, or opens a pull
+  request another way, is not stopped by them.
+- The model gate compares model families (`sonnet`, `fable`), not exact versions. A subagent call
+  on another version of the named family passes.
+- `hero-factory update --dry-run` prepares the update branch locally and leaves it in the clone;
+  nothing is pushed.
+
 ## Network access
 
 The CLI runs `git fetch` and `git push` against `origin`; `gh api` to open pull requests and read
 their state; and `npm install` for `yaml` on first run. `hero-factory update` clones
-`https://github.com/joshuawwbrown/hero-factory` and opens a pull request with the newer kit
+`https://github.com/joshuawwbrown/hero-factory` (timeout 60 seconds) and opens a pull request with the newer kit
 files. The kit has no server or database of its own.
 
 ## Cost

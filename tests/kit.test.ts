@@ -364,12 +364,12 @@ test('git hooks: only Claude Code commits and pushes while a hero runs; the clon
   const { clones } = world(1, { checks: true });
   const c = clones[0];
   cpSync(join(KIT, '.githooks'), join(c, '.githooks'), { recursive: true });
-  const commit = (name: string, env: object) => {
+  const commit = (name: string, env: NodeJS.ProcessEnv) => {
     writeFileSync(join(c, name), 'a\n<<<<<<< HEAD\nb\n');
     git(c, 'add', name);
     return sh(c, 'git', ['commit', '-q', '-m', name], env);
   };
-  const push = (env: object) => sh(c, 'git', ['push', '-q', 'origin', 'HEAD:main'], env);
+  const push = (env: NodeJS.ProcessEnv) => sh(c, 'git', ['push', '-q', 'origin', 'HEAD:main'], env);
   assert.equal(hf(c, ['new', 'h1', 'mission', '--done-when', 'done']).status, 0);
   assert.equal(hf(c, ['boot', 'h1', '--request', 'x']).status, 0);
   assert.equal(git(c, 'config', 'core.hooksPath'), '.githooks');

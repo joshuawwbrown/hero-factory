@@ -182,7 +182,7 @@ test('list shows hero folders only, not files such as missions/README.md on hero
     't=$(git write-tree); c=$(git commit-tree $t -p FETCH_HEAD -m readme)',
     'git push -q origin $c:refs/heads/heroes',
   ].join('\n')]);
-  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.status, 0, r.err);
   const out = hf(a, ['list']).out;
   assert.doesNotMatch(out, /README/);
   assert.match(out, /- one \(active; S-0001 holds the lease/);

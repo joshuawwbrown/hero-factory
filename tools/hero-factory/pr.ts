@@ -35,9 +35,10 @@ export function cmdPr(root: string, o: { task: string; title: string; what: stri
   } catch (e) {
     throw new UserError((e as Error).message);
   }
-  if (!pr.body.includes('## How it was checked')) throw new UserError(`PR #${pr.number} opened (${pr.url}) but its body did not read back as sent; check it by hand`);
+  if (pr.readBack && !pr.body.includes('## How it was checked')) throw new UserError(`PR #${pr.number} opened (${pr.url}) but its body did not read back as sent; check it by hand`);
   writeRecord(join(wd, 'pr.yaml'), { schema: 'pr/1', number: pr.number, url: pr.url, title: o.title, head: branch, base: baseName, opened: now() });
-  return `${res.report}\nOpened PR #${pr.number}: ${pr.url} (read back OK). Record it with a turn; merging is the human's.`;
+  const verified = pr.readBack ? '(read back OK)' : '(NOT verified: reading the PR back from GitHub failed, so its body and title were not compared with what was sent; check the PR by hand)';
+  return `${res.report}\nOpened PR #${pr.number}: ${pr.url} ${verified}. Record it with a turn; merging is the human's.`;
 }
 
 // Compare models by family when one is named (claude-opus-4-7 and opus are both opus), else by the trimmed text.

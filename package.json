@@ -25,6 +25,7 @@
   "scripts": {
     "pretest": "npm install --no-audit --no-fund --silent && npm install --prefix tools/hero-factory --no-audit --no-fund --silent",
     "test": "node --test \"tests/*.test.ts\"",
+    "typecheck": "tsc -p .",
     "build": "node scripts/build.ts",
     "prepare": "node scripts/build.ts",
     "e2e": "node tests/e2e/run.ts"
@@ -46,5 +47,9 @@
     ".github/workflows/hero-factory.yml",
     "kit.yaml",
     "AGENTS.md"
-  ]
+  ],
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "typescript": "7.0.2"
+  }
 }

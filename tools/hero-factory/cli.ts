@@ -14,6 +14,7 @@ export interface Command {
   usage: string;
   does: string;
   bools?: string[];
+  also?: string[]; // flags accepted but left out of the usage line
   run: (argv: string[]) => string | Promise<string> | { out: string; code: number };
 }
 
@@ -83,6 +84,7 @@ export const COMMANDS: Command[] = [
     usage: 'answer <id> <Q-nnn|R-nnn> [--answer <option> | --answer declined for a request] --words "<the human\'s words>" [--withdraw]',
     does: "close a question or request with the human's verbatim words; a question's answer records a decision",
     bools: ['withdraw'],
+    also: ['source'],
     run: (argv) => {
       const a = parseArgs(argv, ['withdraw']);
       return hero.cmdAnswer(repoRoot(), a._[0], a._[1], { answer: flag(a, 'answer'), words: need(a, 'words'), withdraw: bool(a, 'withdraw'), source: flag(a, 'source') });
@@ -92,6 +94,7 @@ export const COMMANDS: Command[] = [
     name: 'decide',
     usage: 'decide <id> --title "<decision>" --words "<the human\'s words>"',
     does: 'record a decision the human stated without a question',
+    also: ['source'],
     run: (argv) => {
       const a = parseArgs(argv);
       return hero.cmdDecide(repoRoot(), a._[0], { title: need(a, 'title'), words: need(a, 'words'), source: flag(a, 'source') });
@@ -201,9 +204,22 @@ export const COMMANDS: Command[] = [
     usage: 'help [--json]',
     does: 'list the commands',
     bools: ['json'],
-    run: (argv) => (argv.includes('--json') ? JSON.stringify(COMMANDS.map((c) => ({ name: c.name, usage: c.usage, does: c.does })), null, 2) : help()),
+    run: (argv) => (bool(parseArgs(argv, ['json']), 'json') ? JSON.stringify(COMMANDS.map((c) => ({ name: c.name, usage: c.usage, does: c.does })), null, 2) : help()),
   },
 ];
+
+/** Refuse a flag the command does not take, before it does anything. Mirrors how parseArgs reads values. */
+export function checkFlags(cmd: Command, argv: string[]): void {
+  const known = new Set([...(cmd.usage.match(/--[a-z][a-z-]*/g) ?? []).map((f) => f.slice(2)), ...(cmd.also ?? []), ...(cmd.bools ?? [])]);
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === '--') return;
+    if (!a.startsWith('--')) continue;
+    const name = a.slice(2).split('=')[0];
+    if (!known.has(name)) throw new UserError(`unknown flag --${name}\nusage: ${cmd.usage}`);
+    if (!a.includes('=') && !cmd.bools?.includes(name)) i++; // its value
+  }
+}
 
 export function help(): string {
   const lines = [`hero-factory ${version()}: long-running Claude Code heroes, with their memory in files.`, '', 'Commands:'];
@@ -225,6 +241,7 @@ export async function main(argv: string[]): Promise<number> {
     return 2;
   }
   try {
+    checkFlags(cmd, rest);
     const r = await cmd.run(rest);
     if (typeof r === 'string') {
       if (r) process.stdout.write(r + '\n');

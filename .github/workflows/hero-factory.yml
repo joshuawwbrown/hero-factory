@@ -25,4 +25,6 @@ jobs:
           node-version: '22.x'
       - run: npm install --prefix tools/hero-factory --no-audit --no-fund
       - name: check pr
-        run: node tools/hero-factory.ts check pr --base "$(git merge-base HEAD "origin/${{ github.base_ref }}")"
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: node tools/hero-factory.ts check pr --base "$(git merge-base HEAD "origin/$BASE_REF")"
