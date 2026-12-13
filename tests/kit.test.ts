@@ -397,18 +397,127 @@ test('git hooks: only Claude Code commits and pushes while a hero runs; the clon
   assert.match(o.err, /own hook ran/);
 });
 
-test('install over an older kit takes out the old deny rules and keeps the repo\'s own', () => {
+const RETIRED = [
+  'Bash(git push --force *)', 'Bash(git push -f *)', 'Bash(git push --force-with-lease *)',
+  'Bash(git push origin main)', 'Bash(git push origin main *)', 'Bash(git push origin HEAD:main)',
+  'Bash(git push origin HEAD:main *)', 'Bash(git push origin main:main)', 'Bash(git push origin main:main *)',
+  'Bash(git push -u origin main)', 'Bash(git push -u origin main *)', 'Bash(git push origin HEAD:refs/heads/main)',
+  'Bash(git push origin --delete *)', 'Bash(git push --delete *)', 'Bash(git branch -D *)', 'Bash(git reset --hard *)',
+  'Bash(gh pr create *)', 'Bash(gh pr merge *)', 'Bash(gh repo delete *)', 'Bash(npm publish *)',
+];
+
+test('install over an older kit takes out the old deny block only when all of it is there', () => {
   const app = appRepo();
   const p = join(app, '.claude/settings.json');
-  const cur = JSON.parse(readFileSync(p, 'utf8'));
-  cur.permissions.deny = ['Bash(rm -rf *)', 'Bash(gh pr create *)', 'Bash(git reset --hard *)'];
-  writeFileSync(p, JSON.stringify(cur));
-  assert.equal(hf(app, ['install', app]).status, 0);
-  assert.deepEqual(JSON.parse(readFileSync(p, 'utf8')).permissions.deny, ['Bash(rm -rf *)']);
+  const deny = (rules: string[]) => {
+    const cur = JSON.parse(readFileSync(p, 'utf8'));
+    cur.permissions.deny = rules;
+    writeFileSync(p, JSON.stringify(cur));
+    assert.equal(hf(app, ['install', app]).status, 0);
+    return JSON.parse(readFileSync(p, 'utf8')).permissions.deny;
+  };
+  assert.equal(RETIRED.length, 20);
+  // the whole old block and one rule of the repo's own: only the repo's own stays
+  assert.deepEqual(deny(['Bash(rm -rf *)', ...RETIRED]), ['Bash(rm -rf *)']);
+  // a part of it: the repo chose those, so every one stays
+  const part = ['Bash(rm -rf *)', 'Bash(gh pr create *)', 'Bash(git reset --hard *)'];
+  assert.deepEqual(deny(part), part);
+  assert.deepEqual(deny(RETIRED.slice(1)), RETIRED.slice(1), 'one missing: nothing is removed');
 });
 
 test('PreToolUse on Agent: no hold on ordinary sessions', () => {
   const { clones } = world(1);
   const r = hook(clones[0], 'pre-agent', { tool_input: { subagent_type: 'writer', prompt: 'tidy the README' } });
   assert.equal(r.out, '', 'no hero here: the writer is just an agent');
+});
+
+const OWN_HOOKS = ['applypatch-msg', 'pre-applypatch', 'post-applypatch', 'prepare-commit-msg', 'commit-msg', 'post-commit', 'pre-rebase', 'post-checkout', 'post-merge', 'pre-merge-commit', 'post-rewrite', 'push-to-checkout', 'pre-auto-gc', 'sendemail-validate'];
+
+test('git hooks: each hook the kit passes through runs the clone\'s own, with its arguments, stdin and exit status', () => {
+  const { c } = booted();
+  cpSync(join(KIT, '.githooks'), join(c, '.githooks'), { recursive: true });
+  for (const name of OWN_HOOKS) {
+    const out = join(c, `${name}.out`);
+    const own = join(c, '.git', 'hooks', name);
+    writeFileSync(own, `#!/bin/sh\necho "$@ $(cat)" > "${out}"\nexit 7\n`);
+    chmodSync(own, 0o755);
+    const r = sh(c, join(c, '.githooks', name), ['a', 'b'], {}, 'piped');
+    assert.equal(r.status, 7, `${name} exits with the clone's hook status`);
+    assert.equal(readFileSync(out, 'utf8').trim(), 'a b piped', name);
+    rmSync(own);
+    assert.equal(sh(c, join(c, '.githooks', name), ['a']).status, 0, `${name} is silent without a clone hook`);
+  }
+  // and through git itself: a commit-msg hook of the clone's own refuses a commit
+  const own = join(c, '.git', 'hooks', 'commit-msg');
+  writeFileSync(own, '#!/bin/sh\necho own commit-msg ran >&2\nexit 1\n');
+  chmodSync(own, 0o755);
+  writeFileSync(join(c, 'x.txt'), 'x');
+  git(c, 'add', 'x.txt');
+  const r = sh(c, 'git', ['commit', '-q', '-m', 'x'], { CLAUDECODE: '' });
+  assert.notEqual(r.status, 0);
+  assert.match(r.err, /own commit-msg ran/);
+});
+
+test('git hooks: turning them on says the clone\'s hooks keep running and names only the ones not passed through', () => {
+  const { clones } = world(1);
+  const c = clones[0];
+  cpSync(join(KIT, '.githooks'), join(c, '.githooks'), { recursive: true });
+  writeFileSync(join(c, '.git', 'hooks', 'post-commit'), '#!/bin/sh\n');
+  writeFileSync(join(c, '.git', 'hooks', 'reference-transaction'), '#!/bin/sh\n');
+  const n = hf(c, ['new', 'h1', 'mission', '--done-when', 'done']);
+  const r = hf(c, ['boot', 'h1', '--request', 'x']);
+  const text = n.out + n.err + r.out + r.err;
+  assert.match(text, /Your own hooks in \.git\/hooks keep running/);
+  assert.match(text, /\(reference-transaction\) no longer run/);
+  assert.doesNotMatch(text, /post-commit[,)]/);
+  assert.match(readFileSync(join(KIT, 'kit.yaml'), 'utf8'), /^  - \.githooks\/$/m, 'the hooks are kit files');
+});
+
+test('install: stops before overwriting files the kit did not write, and --force overwrites them', () => {
+  const app = appRepo();
+  const mine: Record<string, string> = { '.claude/agents/reviewer.md': 'OUR reviewer\n', 'playbooks/change.md': 'OUR playbook\n', '.githooks/commit-msg': 'OUR hook\n', '.githooks/pre-receive': 'OUR other hook\n', 'kit.yaml': 'name: our-own-kit-file\n' };
+  for (const [f, v] of Object.entries(mine)) {
+    mkdirSync(join(app, f, '..'), { recursive: true });
+    writeFileSync(join(app, f), v);
+  }
+  git(app, 'add', '-A');
+  git(app, 'commit', '-q', '-m', 'own files');
+  const r = hf(app, ['install', app]);
+  assert.equal(r.status, 1);
+  for (const f of ['.claude/agents/reviewer.md', 'playbooks/change.md', '.githooks/commit-msg', 'kit.yaml']) assert.match(r.err, new RegExp(`^  ${f.replace(/\./g, '\\.')}$`, 'm'));
+  assert.match(r.err, /--force/);
+  assert.doesNotMatch(r.err, /pre-receive/, 'a file the kit does not ship is not a clash');
+  assert.equal(git(app, 'status', '--porcelain'), '', 'nothing was written');
+  assert.equal(readFileSync(join(app, 'kit.yaml'), 'utf8'), mine['kit.yaml']);
+  const f = hf(app, ['install', app, '--force']);
+  assert.equal(f.status, 0, f.err);
+  assert.notEqual(readFileSync(join(app, 'playbooks/change.md'), 'utf8'), mine['playbooks/change.md']);
+  assert.equal(readFileSync(join(app, '.githooks/commit-msg'), 'utf8'), '#!/bin/sh\n# hero-factory: core.hooksPath points here, so git skips .git/hooks. Run this clone\'s own commit-msg hook from there.\nown="$(git rev-parse --git-common-dir)/hooks/commit-msg"\nif [ -x "$own" ]; then exec "$own" "$@"; fi\n');
+  // an earlier install of the kit: edited kit files are replaced as before, no flag needed
+  writeFileSync(join(app, 'playbooks/change.md'), 'edited\n');
+  assert.equal(hf(app, ['install', app]).status, 0);
+  assert.notEqual(readFileSync(join(app, 'playbooks/change.md'), 'utf8'), 'edited\n');
+});
+
+test('update keeps the repo\'s own files in checks/ and .githooks/, and checks/local', () => {
+  const up = mkdtempSync(join(tmpdir(), 'hf-up-'));
+  cpSync(KIT, up, { recursive: true, filter: (s) => !/node_modules|[\\/]\.git([\\/]|$)|[\\/]dist([\\/]|$)/.test(s) });
+  writeFileSync(join(up, 'kit.yaml'), readFileSync(join(up, 'kit.yaml'), 'utf8').replace(/^version: .*$/m, 'version: 0.2.0'));
+  writeFileSync(join(up, 'checks/pr/file-size.ts'), readFileSync(join(up, 'checks/pr/file-size.ts'), 'utf8') + '// v0.2.0\n');
+  git(up, 'init', '-q', '-b', 'main');
+  git(up, 'add', '-A');
+  git(up, '-c', 'user.name=u', '-c', 'user.email=u@example.invalid', 'commit', '-q', '-m', 'kit 0.2.0');
+  const app = appRepo();
+  hf(app, ['install', app]);
+  writeFileSync(join(app, 'checks/smoke.sh'), 'OUR smoke test\n');
+  writeFileSync(join(app, 'checks/pr/ours.sh'), 'OUR pr check\n');
+  writeFileSync(join(app, '.githooks/pre-receive'), 'OUR hook\n');
+  git(app, 'add', '-A');
+  git(app, 'commit', '-q', '-m', 'install kit');
+  const r = hf(app, ['update', '--dry-run'], { HERO_FACTORY_UPSTREAM: up, HERO_FACTORY_BASE: 'main' });
+  assert.equal(r.status, 0, r.err);
+  const branch = git(app, 'branch', '--list', 'hero-factory/update-*').replace('*', '').trim();
+  assert.equal(git(app, 'diff', '--name-status', '--diff-filter=D', `main...${branch}`), '', 'nothing of the repo\'s is deleted');
+  assert.ok(git(app, 'diff', '--name-only', `main...${branch}`).split('\n').includes('checks/pr/file-size.ts'), 'the kit\'s own file is replaced');
+  for (const f of ['checks/smoke.sh', 'checks/pr/ours.sh', '.githooks/pre-receive', 'checks/local/pr/mine.sh']) assert.equal(sh(app, 'git', ['cat-file', '-e', `${branch}:${f}`]).status, 0, f);
 });

@@ -257,14 +257,15 @@ export function originSlug(root: string): string | null {
 export function ensureHooks(root: string, o: { evenWithoutDir?: boolean } = {}): { on: boolean; message: string | null } {
   const current = git(root, ['config', '--get', 'core.hooksPath']).stdout.trim();
   if (current === '.githooks') return { on: true, message: null };
-  if (current) return { on: false, message: `core.hooksPath is ${current}, not .githooks: the kit's pre-commit and pre-push hooks are not running here. Call .githooks/pre-commit and .githooks/pre-push from your own hooks.` };
+  if (current) return { on: false, message: `core.hooksPath is ${current}, not .githooks: the kit's hooks in .githooks/ are not running here. Call .githooks/pre-commit and .githooks/pre-push from your own hooks.` };
   if (!o.evenWithoutDir && !existsSync(join(root, '.githooks'))) return { on: false, message: null };
-  // .githooks/pre-commit and pre-push call the clone's own hooks in .git/hooks first; any others stop running: say so
+  // each hook in .githooks/ runs the clone's own hook of that name first; any hook the kit doesn't ship stops running: say so
   const gitHooks = join(gitOk(root, ['rev-parse', '--git-common-dir']).trim(), 'hooks');
-  const own = existsSync(join(root, gitHooks)) || existsSync(gitHooks) ? readdirSync(existsSync(gitHooks) ? gitHooks : join(root, gitHooks)).filter((f) => !f.endsWith('.sample')) : [];
-  const lost = own.filter((f) => f !== 'pre-commit' && f !== 'pre-push');
+  const dir = existsSync(gitHooks) ? gitHooks : join(root, gitHooks);
+  const shipped = existsSync(join(root, '.githooks')) ? readdirSync(join(root, '.githooks')) : [];
+  const lost = existsSync(dir) ? readdirSync(dir).filter((f) => !f.endsWith('.sample') && !shipped.includes(f)) : [];
   git(root, ['config', 'core.hooksPath', '.githooks']);
-  return { on: true, message: `Turned on the git hooks for this clone (core.hooksPath = .githooks). They act only while a hero runs here, on Claude Code's commits and pushes.${lost.length ? ` Your hooks in .git/hooks other than pre-commit and pre-push (${lost.join(', ')}) no longer run: call them from .githooks/ if you need them.` : ''}` };
+  return { on: true, message: `Turned on the git hooks for this clone (core.hooksPath = .githooks). The kit's hooks act only while a hero runs here, on Claude Code's commits and pushes. Your own hooks in .git/hooks keep running.${lost.length ? ` Hooks the kit does not pass through (${lost.join(', ')}) no longer run: call them from .githooks/ if you need them.` : ''}` };
 }
 
 /** Scrub secrets and personal contact data from every text file in a hero's folder before they are committed. */

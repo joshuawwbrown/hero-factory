@@ -155,11 +155,12 @@ export const COMMANDS: Command[] = [
   },
   {
     name: 'install',
-    usage: 'install [<repo dir>] [--skill <name>]',
-    does: 'put the kit into another repo (tools, checks, skill, agents, playbook, hooks, Action); merges settings, never overwrites checks/local; --skill renames the hero skill',
+    usage: 'install [<repo dir>] [--skill <name>] [--force]',
+    does: 'put the kit into another repo (tools, checks, skill, agents, playbook, hooks, Action); merges settings, never overwrites checks/local; --skill renames the hero skill; stops before overwriting files the kit did not write unless --force',
+    bools: ['force'],
     run: (argv) => {
-      const a = parseArgs(argv);
-      return cmdInstall(a._[0], { skill: flag(a, 'skill') });
+      const a = parseArgs(argv, ['force']);
+      return cmdInstall(a._[0], { skill: flag(a, 'skill'), force: bool(a, 'force') });
     },
   },
   {

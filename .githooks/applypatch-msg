@@ -1,0 +1,4 @@
+#!/bin/sh
+# hero-factory: core.hooksPath points here, so git skips .git/hooks. Run this clone's own applypatch-msg hook from there.
+own="$(git rev-parse --git-common-dir)/hooks/applypatch-msg"
+if [ -x "$own" ]; then exec "$own" "$@"; fi

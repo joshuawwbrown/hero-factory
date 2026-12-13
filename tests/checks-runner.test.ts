@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync, mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import YAML from 'yaml';
 import { world, hf, git, addCheck } from './helpers.ts';
@@ -70,6 +70,8 @@ test('a waiver with the human\'s words lets a failing check pass, and the receip
 test('receipts gate the PR: spec, execute, review, fix, then pr --dry-run builds the body', () => {
   const { c } = booted();
   git(c, 'switch', '-q', '-c', 'docs/setup');
+  // a stage with no checks fails, so give each stage one that passes
+  for (const stage of ['spec', 'execute', 'review', 'pr']) addCheck(c, stage, 'ok.sh', 'exit 0\n');
   hf(c, ['put', `${TASK}/spec.yaml`, JSON.stringify(spec)]);
   // no receipts at all
   mkdirSync(join(c, 'docs'));
@@ -123,4 +125,34 @@ test('check needs a task folder for every stage but pr', () => {
   assert.match(hf(c, ['check', 'spec', '--task', TASK]).err, /no spec\.yaml/);
   assert.match(hf(c, ['check', 'nope']).err, /stage must be one of/);
   assert.match(hf(c, ['check', 'spec', '--task', 'README.md']).err, /must be a folder missions/);
+});
+
+test('a stage with no checks fails and writes no receipt', () => {
+  const { c } = booted();
+  hf(c, ['put', `${TASK}/spec.yaml`, JSON.stringify(spec)]);
+  const r = hf(c, ['check', 'spec', '--task', TASK]);
+  assert.equal(r.status, 1);
+  assert.match(r.err, /no checks found for spec/);
+  assert.ok(!existsSync(join(c, TASK, 'receipts/spec.yaml')));
+});
+
+test('a failed check removes the old receipt for the same change, and keeps one for other work', () => {
+  const { c } = booted();
+  hf(c, ['put', `${TASK}/spec.yaml`, JSON.stringify(spec)]);
+  addCheck(c, 'spec', 'flaky.sh', `[ -f fail ] && echo '[{check: flaky, file: null, line: null, class: x, message: no, severity: fail}]'; exit 0\n`);
+  const receipt = join(c, TASK, 'receipts/spec.yaml');
+  assert.equal(hf(c, ['check', 'spec', '--task', TASK]).status, 0);
+  assert.ok(existsSync(receipt));
+  // the same input fails now: the old pass is withdrawn
+  writeFileSync(join(c, 'fail'), '');
+  assert.equal(hf(c, ['check', 'spec', '--task', TASK]).status, 1);
+  assert.ok(!existsSync(receipt), 'receipt for the same change must go');
+  // a pass for other work stays when a later change fails
+  rmSync(join(c, 'fail'));
+  assert.equal(hf(c, ['check', 'spec', '--task', TASK]).status, 0);
+  const before = readFileSync(receipt, 'utf8');
+  hf(c, ['put', `${TASK}/spec.yaml`, JSON.stringify({ ...spec, goal: 'A different goal.' })]);
+  writeFileSync(join(c, 'fail'), '');
+  assert.equal(hf(c, ['check', 'spec', '--task', TASK]).status, 1);
+  assert.equal(readFileSync(receipt, 'utf8'), before);
 });
