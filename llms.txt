@@ -50,6 +50,7 @@ Headless (`claude -p`) in an untrusted folder ignores the repo's allow list; pas
 
 ## Read first
 
+- README.md: the quick start; GUIDE.md: the full guide (how it works, other installs, adding checks)
 - AI.md: what the install writes, what it changes in a repo and in each session, network access, and removal
 - AGENTS.md: the rules a hero follows
 - .claude/skills/hero/SKILL.md: how a hero runs (boot, turns, inbox, flush)
