@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { parseYaml, readRecord, type Rec } from './records.ts';
 import { run, UserError, now, skillName } from './util.ts';
 import * as g from './git.ts';
-import { createPr } from './github.ts';
+import { createPr, publicWarning } from './github.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -256,6 +256,8 @@ export function cmdInit(root: string): string {
   }
   // a settings link only for a remote that is plainly GitHub's
   const slug = /github\.com[:/]/.test(g.git(root, ['remote', 'get-url', 'origin']).stdout) ? g.originSlug(root) : null;
+  const pub = publicWarning(root);
+  if (pub) out.push('', pub);
   out.push('', 'Only you can do these (once):');
   out.push(`  - Protect main${slug ? `: https://github.com/${slug}/settings/branches` : ''}. Require a pull request and the "hero-factory check" status. (GitHub offers this on public repos, and on private repos with a paid plan. Without it, the hero's own gates are the only guard.)`);
   out.push('  - In Claude Code on the web, open this repo on its own (one repository per session), so its hooks and permissions load.');
@@ -343,8 +345,8 @@ export function cmdUpdate(root: string, o: { dryRun?: boolean } = {}): string {
     g.gitOk(root, ['commit', '-q', '-m', `hero-factory: update the kit to ${upKit.version}`]);
     const files = g.gitOk(root, ['diff', '--name-only', `${base}...HEAD`]).trim().split('\n');
     if (o.dryRun || g.offline()) return `Prepared ${branch} (${files.length} file(s)); not pushed${o.dryRun ? ' (dry run)' : ' (offline)'}. Review it, then push it and open a PR into ${base.replace(/^origin\//, '')}.`;
-    const p = g.git(root, ['push', '-q', '-u', 'origin', `HEAD:refs/heads/${branch}`]);
-    if (p.status !== 0) throw new UserError(`could not push ${branch}: ${p.stderr.trim()}`);
+    const p = g.gitNet(root, ['push', '-q', '-u', 'origin', `HEAD:refs/heads/${branch}`], g.pushTimeout());
+    if (p.status !== 0) throw new UserError(`could not push ${branch}: ${p.status === 124 ? g.timedOutAfter(g.pushTimeout()) : p.stderr.trim()}`);
     const pr = createPr(root, {
       title: `Update hero-factory to ${upKit.version}`,
       head: branch,

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import YAML from 'yaml';
 import { world, hf, git, sh, CLI } from './helpers.ts';
@@ -328,4 +328,112 @@ test('help and help --json list every command', () => {
   const names = JSON.parse(r.out).map((c: { name: string }) => c.name);
   for (const n of ['new', 'boot', 'turn', 'ask', 'answer', 'decide', 'put', 'check', 'waive', 'pr', 'flush', 'list']) assert.ok(names.includes(n), n);
   writeFileSync(join(clones[0], 'x'), '');
+});
+
+test('two clones create the same hero: the loser keeps its folder aside, gets the winner\'s, and the origin keeps the first', () => {
+  const { clones, origin, top } = world(2);
+  const [a, b] = clones;
+  // while b's first push is on its way, a creates the same hero and pushes it
+  const hooks = join(top, 'bhooks');
+  mkdirSync(hooks);
+  writeFileSync(join(hooks, 'pre-push'), `#!/bin/sh\n[ -f "${top}/raced" ] && exit 0\ntouch "${top}/raced"\nunset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_PREFIX\ncd "${a}" && HERO_FACTORY_GH=/nonexistent-gh CLAUDE_PROJECT_DIR= "${process.execPath}" "${CLI}" new same 'first mission' --done-when d > /dev/null 2>&1\nexit 0\n`);
+  chmodSync(join(hooks, 'pre-push'), 0o755);
+  git(b, 'config', 'core.hooksPath', hooks);
+  const r = hf(b, ['new', 'same', 'second mission', '--done-when', 'd']);
+  assert.notEqual(r.status, 0);
+  assert.match(r.err, /hero same was just created by another session; yours is kept in missions\/same\.conflict-\d{14}; boot same to see theirs/);
+  assert.match(git(origin, 'show', 'heroes:missions/same/hero.yaml'), /mission: first mission/);
+  assert.match(y(join(b, 'missions/same/hero.yaml')).mission, /first mission/);
+  const kept = readdirSync(join(b, 'missions')).filter((d) => d.startsWith('same.conflict-'));
+  assert.equal(kept.length, 1);
+  assert.equal(y(join(b, 'missions', kept[0], 'hero.yaml')).mission, 'second mission');
+  // the conflict folder is not a hero: list shows one, and boot works on the winner's
+  assert.deepEqual(hf(b, ['list']).out.trim().split('\n').map((l) => l.replace(/ .*/, '')), ['-']);
+  assert.match(hf(b, ['list']).out, /- same /);
+  assert.match(hf(b, ['boot', 'same', '--request', 'x']).out, /Mission:\*\* first mission/);
+  assert.match(hf(b, ['new', 'x.conflict-20260101000000', 'm', '--done-when', 'd']).err, /kebab-case/);
+});
+
+test('boot that is not pushed says "local only" at the top; one that is pushed does not', () => {
+  const { clones } = world(1);
+  const c = clones[0];
+  newHero(c);
+  const off = hf(c, ['boot', 'launch-docs', '--request', 'x'], { HERO_FACTORY_OFFLINE: '1' });
+  assert.match(off.out, /^# Hero launch-docs: WRITING as S-0001 \(local only: not pushed\)\n\nThis lease is only in this clone until a push succeeds: another clone cannot see it\. The next turn or boot pushes it\./);
+  assert.doesNotMatch(off.out, /Not pushed \(/);
+  const on = hf(c, ['boot', 'launch-docs', '--request', 'x']);
+  assert.match(on.out, /^# Hero launch-docs: WRITING as S-0001\n/);
+  assert.doesNotMatch(on.out, /local only/);
+  // no origin at all is local only too
+  const lone = world(1).clones[0];
+  git(lone, 'remote', 'remove', 'origin');
+  newHero(lone);
+  assert.match(hf(lone, ['boot', 'launch-docs', '--request', 'x']).out, /\(local only: not pushed\)/);
+});
+
+test('boot binds the hero to no Claude session without CLAUDE_CODE_SESSION_ID, also when it resumes', () => {
+  const { clones } = world(1);
+  const c = clones[0];
+  newHero(c);
+  hf(c, ['boot', 'launch-docs', '--request', 'x']);
+  assert.deepEqual(y0(join(c, '.hero-factory/local.json')).session, { hero: 'launch-docs', id: 'S-0001', claude: null });
+  const l = y0(join(c, '.hero-factory/local.json'));
+  l.session.claude = 'claude-A';
+  writeFileSync(join(c, '.hero-factory/local.json'), JSON.stringify(l));
+  assert.match(hf(c, ['boot', 'launch-docs', '--request', 'again']).out, /Resumed S-0001/);
+  assert.equal(y0(join(c, '.hero-factory/local.json')).session.claude, null);
+});
+
+function y0(p: string) {
+  return JSON.parse(readFileSync(p, 'utf8'));
+}
+
+test('new warns when the repo is public (and only then), never blocks, and does not ask offline', () => {
+  const { clones, top } = world(1);
+  const c = clones[0];
+  const gh = (name: string, body: string) => {
+    const p = join(top, name);
+    writeFileSync(p, `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+    return p;
+  };
+  const env = (p: string, more = {}) => ({ HERO_FACTORY_GH: p, HERO_FACTORY_REPO: 'o/r', ...more });
+  const warn = /! This repo is public, so the heroes branch is public too: the hero's records \(including the human's words, quoted as written\) can be read by anyone\. Secrets and contact details are scrubbed before each push\. Use a private repo if that matters\./;
+  const pub = hf(c, ['new', 'one', 'm', '--done-when', 'd'], env(gh('pub', 'echo false')));
+  assert.equal(pub.status, 0, pub.err);
+  assert.match(pub.out, warn);
+  assert.doesNotMatch(hf(c, ['new', 'two', 'm', '--done-when', 'd'], env(gh('priv', 'echo true'))).out, /This repo is public/);
+  assert.doesNotMatch(hf(c, ['new', 'three', 'm', '--done-when', 'd'], env(gh('bad', 'echo "gh: HTTP 404" >&2; exit 1'))).out, /This repo is public/);
+  assert.doesNotMatch(hf(c, ['new', 'four', 'm', '--done-when', 'd'], env(gh('pub', 'echo false'), { HERO_FACTORY_OFFLINE: '1' })).out, /This repo is public/);
+});
+
+test('an unpushed new is not overwritten by a boot that finds another clone\'s hero of the same id: the local folder is kept and the briefing says where', () => {
+  const { clones } = world(2);
+  const [a, b] = clones;
+  assert.equal(hf(b, ['new', 'same', 'second mission', '--done-when', 'd'], { HERO_FACTORY_OFFLINE: '1' }).status, 0);
+  assert.equal(hf(a, ['new', 'same', 'first mission', '--done-when', 'd']).status, 0);
+  const r = hf(b, ['boot', 'same', '--request', 'x']);
+  assert.equal(r.status, 0, r.err);
+  assert.match(r.out, /Mission:\*\* first mission/);
+  const m = r.out.match(/the local copy is kept in (\.hero-factory\/conflicts\/same-\d+)/);
+  assert.ok(m, r.out);
+  assert.equal(y(join(b, m![1], 'hero.yaml')).mission, 'second mission');
+});
+
+test('the public check asks GitHub only for a GitHub origin (or HERO_FACTORY_REPO)', () => {
+  const { clones, top } = world(1);
+  const c = clones[0];
+  const log = join(top, 'gh-called');
+  const gh = join(top, 'gh');
+  writeFileSync(gh, `#!/bin/sh\ntouch "${log}"\necho false\n`, { mode: 0o755 });
+  const env = { HERO_FACTORY_GH: gh };
+  // a local-path origin (the world's own)
+  assert.equal(hf(c, ['new', 'one', 'm', '--done-when', 'd'], env).status, 0);
+  assert.ok(!existsSync(log), 'local path origin');
+  git(c, 'remote', 'set-url', 'origin', 'https://gitlab.com/o/r.git');
+  const r = hf(c, ['new', 'two', 'm', '--done-when', 'd'], { ...env, HERO_FACTORY_NET_TIMEOUT_MS: '500' });
+  assert.doesNotMatch(r.out, /This repo is public/);
+  assert.ok(!existsSync(log), 'gitlab origin');
+  const g = hf(c, ['new', 'three', 'm', '--done-when', 'd'], { ...env, HERO_FACTORY_REPO: 'o/r', HERO_FACTORY_NET_TIMEOUT_MS: '500' });
+  assert.match(g.out, /This repo is public/);
+  assert.ok(existsSync(log));
 });

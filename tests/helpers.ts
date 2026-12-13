@@ -20,7 +20,7 @@ export function git(cwd: string, ...args: string[]) {
 }
 
 export function hf(cwd: string, args: string[], env: NodeJS.ProcessEnv = {}, input?: string) {
-  return sh(cwd, process.execPath, [CLI, ...args], { HERO_FACTORY_GH: '/nonexistent-gh', CLAUDE_PROJECT_DIR: '', ...env }, input);
+  return sh(cwd, process.execPath, [CLI, ...args], { HERO_FACTORY_GH: '/nonexistent-gh', CLAUDE_PROJECT_DIR: '', CLAUDE_CODE_SESSION_ID: '', ...env }, input);
 }
 
 /** A bare origin with one commit on main, and `n` clones of it. */

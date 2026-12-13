@@ -169,3 +169,129 @@ test('a failed check removes the old receipt for the same change, and keeps one 
   assert.equal(hf(c, ['check', 'spec', '--task', TASK]).status, 1);
   assert.equal(readFileSync(receipt, 'utf8'), before);
 });
+
+test('a run on explicit paths or staged files writes no receipt and removes none', () => {
+  const { c } = booted();
+  addCheck(c, 'pr', 'bad.sh', `case "$*" in *bad.txt*) echo '[{check: bad, file: bad.txt, line: null, class: x, message: no, severity: fail}]';; esac; exit 0\n`);
+  const receipt = join(c, TASK, 'receipts/pr.yaml');
+  assert.equal(hf(c, ['check', 'pr', '--task', TASK]).status, 0);
+  const before = readFileSync(receipt, 'utf8');
+  rmSync(receipt);
+  writeFileSync(join(c, 'new.txt'), 'hi\n');
+  const part = hf(c, ['check', 'pr', '--task', TASK, '--', 'new.txt']);
+  assert.equal(part.status, 0, part.out);
+  assert.match(part.out, /No receipt: this run checked explicit paths only, not the whole stage\./);
+  assert.ok(!existsSync(receipt));
+  writeFileSync(receipt, before);
+  // a failing partial run does not withdraw the receipt either
+  writeFileSync(join(c, 'bad.txt'), 'x\n');
+  assert.equal(hf(c, ['check', 'pr', '--task', TASK, '--', 'bad.txt']).status, 1);
+  assert.equal(readFileSync(receipt, 'utf8'), before);
+  // staged files: the pre-commit hook's run (no task) still works, and with a task writes nothing
+  git(c, 'add', 'new.txt');
+  const hook = hf(c, ['check', 'pr', '--staged']);
+  assert.equal(hook.status, 0, hook.out);
+  assert.match(hook.out, /No receipt: this run checked staged files only/);
+  rmSync(receipt);
+  assert.equal(hf(c, ['check', 'pr', '--staged', '--task', TASK]).status, 0);
+  assert.ok(!existsSync(receipt));
+});
+
+test('a broken check cannot be waived', () => {
+  const { c } = booted();
+  hf(c, ['put', `${TASK}/spec.yaml`, JSON.stringify(spec)]);
+  addCheck(c, 'spec', 'crash.sh', 'echo boom >&2; exit 3\n');
+  assert.equal(hf(c, ['waive', TASK, 'spec/crash', '--words', 'skip it']).status, 0);
+  const r = hf(c, ['check', 'spec', '--task', TASK]);
+  assert.equal(r.status, 1, r.out);
+  assert.match(r.out, /FAIL\s+spec\/crash \[broken-check\] exited 3/);
+  assert.ok(!existsSync(join(c, TASK, 'receipts/spec.yaml')));
+});
+
+test('an attempt that errors after the stage is valid clears the receipt for the same change, not for other work', () => {
+  const { c } = booted();
+  hf(c, ['put', `${TASK}/spec.yaml`, JSON.stringify(spec)]);
+  addCheck(c, 'spec', 'ok.sh', 'exit 0\n');
+  const receipt = join(c, TASK, 'receipts/spec.yaml');
+  assert.equal(hf(c, ['check', 'spec', '--task', TASK]).status, 0);
+  assert.ok(existsSync(receipt));
+  // every check of the stage is gone: the run errors, and the earlier pass is withdrawn
+  rmSync(join(c, 'checks/spec/ok.sh'));
+  const r = hf(c, ['check', 'spec', '--task', TASK]);
+  assert.match(r.err, /no checks found for spec/);
+  assert.ok(!existsSync(receipt), 'receipt for the same change must go');
+  // a receipt for other work stays when a later change errors
+  addCheck(c, 'spec', 'ok.sh', 'exit 0\n');
+  assert.equal(hf(c, ['check', 'spec', '--task', TASK]).status, 0);
+  const before = readFileSync(receipt, 'utf8');
+  hf(c, ['put', `${TASK}/spec.yaml`, JSON.stringify({ ...spec, goal: 'A different goal.' })]);
+  rmSync(join(c, 'checks/spec/ok.sh'));
+  assert.match(hf(c, ['check', 'spec', '--task', TASK]).err, /no checks found/);
+  assert.equal(readFileSync(receipt, 'utf8'), before);
+});
+
+/** A task with current spec and execute receipts on a topic branch, ready for `pr`. */
+function readyForPr(prCheck?: [string, string]) {
+  const { c } = booted();
+  git(c, 'switch', '-q', '-c', 'docs/setup');
+  for (const stage of ['spec', 'execute', 'review', 'pr']) addCheck(c, stage, 'ok.sh', 'exit 0\n');
+  if (prCheck) addCheck(c, 'pr', ...prCheck);
+  hf(c, ['put', `${TASK}/spec.yaml`, JSON.stringify(spec)]);
+  mkdirSync(join(c, 'docs'));
+  writeFileSync(join(c, 'docs/setup.md'), 'set port in config.yaml\n');
+  git(c, 'add', '-A');
+  git(c, 'commit', '-q', '-m', 'draft');
+  assert.equal(hf(c, ['check', 'spec', '--task', TASK]).status, 0);
+  assert.equal(hf(c, ['check', 'execute', '--task', TASK]).status, 0);
+  hf(c, ['put', `${TASK}/review.yaml`, JSON.stringify({ schema: 'review/1', verdict: 'approve', model: 'Opus', hero_model: 'fable', findings: [] })]);
+  assert.equal(hf(c, ['check', 'review', '--task', TASK]).status, 0);
+  return c;
+}
+const PR = ['pr', '--task', TASK, '--title', 't', '--what', 'w', '--why', 'y'];
+
+test('pr stops when the checks changed the working tree, and says what', () => {
+  const c = readyForPr(['writes.sh', 'echo made > stray.txt; exit 0\n']);
+  const r = hf(c, [...PR, '--dry-run']);
+  assert.notEqual(r.status, 0);
+  assert.match(r.err, /the checks changed the working tree \(or HEAD\); commit or discard that, then run pr again:\n\?\? stray\.txt/);
+});
+
+test('pr: a push that hangs times out with the reason', () => {
+  const c = readyForPr();
+  git(c, 'config', 'remote.origin.receivepack', 'sleep 30 #');
+  const t0 = Date.now();
+  const r = hf(c, PR, { HERO_FACTORY_NET_TIMEOUT_MS: '1500', HERO_FACTORY_REPO: 'o/r' });
+  assert.notEqual(r.status, 0);
+  assert.match(r.err, /could not push docs\/setup: timed out after 9 s/); // pushes get 6 x the net timeout: a pre-push hook may be slow
+  assert.ok(Date.now() - t0 < 25_000);
+});
+
+test('a mistyped --base is a plain error and leaves a valid receipt alone', () => {
+  const { c } = booted();
+  hf(c, ['put', `${TASK}/spec.yaml`, JSON.stringify(spec)]);
+  addCheck(c, 'spec', 'ok.sh', 'exit 0\n');
+  const receipt = join(c, TASK, 'receipts/spec.yaml');
+  assert.equal(hf(c, ['check', 'spec', '--task', TASK]).status, 0);
+  const before = readFileSync(receipt, 'utf8');
+  const r = hf(c, ['check', 'spec', '--task', TASK, '--base', 'no-such-ref']);
+  assert.notEqual(r.status, 0);
+  assert.match(r.err, /--base no-such-ref is not a commit in this repo/);
+  assert.equal(readFileSync(receipt, 'utf8'), before);
+});
+
+test('--staged on a stage other than pr is a normal run: it writes its receipt', () => {
+  const { c } = booted();
+  hf(c, ['put', `${TASK}/spec.yaml`, JSON.stringify(spec)]);
+  addCheck(c, 'spec', 'ok.sh', 'exit 0\n');
+  const r = hf(c, ['check', 'spec', '--task', TASK, '--staged']);
+  assert.equal(r.status, 0, r.out);
+  assert.doesNotMatch(r.out, /No receipt/);
+  assert.ok(existsSync(join(c, TASK, 'receipts/spec.yaml')));
+});
+
+test('pr stops when a check moved HEAD', () => {
+  const c = readyForPr(['commits.sh', 'git commit -q --allow-empty -m moved; exit 0\n']);
+  const r = hf(c, [...PR, '--dry-run']);
+  assert.notEqual(r.status, 0);
+  assert.match(r.err, /the checks changed the working tree \(or HEAD\)/);
+});

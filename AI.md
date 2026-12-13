@@ -67,7 +67,11 @@ clone's own hook of that name.
 
 A hero is running from `boot` until `flush`. The `SessionEnd` hook attempts a flush, and
 `node tools/hero-factory.ts flush <id>` does it by hand. The state does not end when the
-30-minute lease expires, and it covers every Claude Code session in that clone.
+30-minute lease expires. The hooks act only for the Claude Code session that runs the hero: `boot` records that session's
+id (`CLAUDE_CODE_SESSION_ID`, which equals the `session_id` hooks receive) in `.hero-factory/local.json`.
+When the variable is not set, the first `Stop` hook after `boot` records it instead. `boot` resets it, and
+`Stop`, `SessionEnd` and prompt hooks from another Claude Code session in
+the same folder are ignored. The Bash and subagent rules below apply to every session in the clone.
 
 - Bash commands that match the patterns in `HERO_DENY` (`hooks.ts`) are denied: force-push, push
   to `main` or `master`, `git push --delete`, `git branch -D`, `git reset --hard`, `gh pr create`,
@@ -91,6 +95,12 @@ Source: `tools/hero-factory/hero.ts`, `git.ts`, `secrets.ts`.
 - The `heroes` branch is created if it does not exist, with no history in common with `main`. The
   CLI builds its commits with a private index, so the checked-out branch is not touched. No
   command in the kit merges it.
+- `new` on an id that another clone created first (its push is rejected and the retry finds the
+  hero on the branch) keeps the local folder as `missions/<id>.conflict-<yyyymmddhhmmss>`, restores
+  the other clone's folder from the branch and fails; the conflict folder is not a hero. A folder is
+  restored through a sibling temporary folder, so a failed restore leaves the existing one.
+- `boot` that ends WRITING without a successful push prints `(local only: not pushed)` in its header
+  and a note that the lease is visible only in this clone until a push succeeds.
 - Records are pushed to `origin` at `new`, `boot`, each `turn`, each saved reply and `flush`:
   typically two pushes per turn. CI that runs on a push to any branch runs for each. A fetch or
   push that takes more than 10 seconds counts as offline: the record is committed locally, the
@@ -106,7 +116,9 @@ Source: `tools/hero-factory/hero.ts`, `git.ts`, `secrets.ts`.
   bytes are skipped) is scrubbed with the patterns in `secrets.ts`: common key and
   token formats, `password: value` forms, addresses at consumer mail domains, and US-format phone
   numbers. Everything else, including plans, decisions, the hero's replies and work email
-  addresses, is committed as written. On a public repository the `heroes` branch is public.
+  addresses, is committed as written. On a public repository the `heroes` branch is public: `init` and `new` ask GitHub, only when the origin URL contains `github.com` or `HERO_FACTORY_REPO` is set (`gh api
+  repos/<owner>/<repo>`, skipped offline) and print a warning when the repository is public. They
+  never refuse.
 - A second session that boots the same hero while its lease is live gets a read-only briefing,
   unless it passes `--take-over`.
 
@@ -114,6 +126,17 @@ Source: `tools/hero-factory/hero.ts`, `git.ts`, `secrets.ts`.
 
 Source: `tools/hero-factory/hero.ts`, `pr.ts`, `checks.ts`, `kit.ts`, `.github/workflows/hero-factory.yml`.
 
+- An expired lease only lets another session take over. Once one has, the old session's writes are
+  refused: its turns stay in its working tree and are not pushed.
+- `check` run on explicit paths, or with `--staged` on the `pr` stage (the `pre-commit` hook does the
+  latter; on other stages `--staged` changes nothing), writes no
+  receipt and removes none; the report says so. A failed run, or an error after the stage is
+  valid (no checks found, a failed `npm install`, a hashing error), removes the stage's receipt for
+  the same change; a receipt for other work stays. A `--base` that is not a commit is refused before
+  any of that, and leaves receipts alone. A waiver does not cover a `broken-check` finding
+  (a check that crashed, timed out or printed something that is not findings): it still fails.
+- `pr` runs `git status --porcelain` again after the checks and stops if they changed the working
+  tree or HEAD. Its push, like `update`'s, may take six times as long as the other pushes (60 seconds by default), because the repository's own pre-push hook runs in it.
 - The "human's words" on a decision, an answer or a waiver are typed into the CLI by the hero. They
   are a record of what the hero reports the person said, not proof of it.
 - The pull request workflow runs the `check pr` programs that the pull request itself carries. A
@@ -128,8 +151,8 @@ Source: `tools/hero-factory/hero.ts`, `pr.ts`, `checks.ts`, `kit.ts`, `.github/w
 
 ## Network access
 
-The CLI runs `git fetch` and `git push` against `origin`; `gh api` to open pull requests and read
-their state; and `npm install` for `yaml` on first run. `hero-factory update` clones
+The CLI runs `git fetch` and `git push` against `origin`; `gh api` to open pull requests, read
+their state and read whether the repository is public (`init`, `new`); and `npm install` for `yaml` on first run. `hero-factory update` clones
 `https://github.com/joshuawwbrown/hero-factory` (timeout 60 seconds) and opens a pull request with the newer kit
 files. The kit has no server or database of its own.
 

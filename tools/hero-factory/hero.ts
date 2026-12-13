@@ -1,20 +1,20 @@
 // The hero's own commands: new, boot, turn, ask, answer, decide, put, flush, list.
 import { readSettings } from './settings.ts';
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync, cpSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync, cpSync, renameSync } from 'node:fs';
 import { join, resolve, relative } from 'node:path';
 import { readRecord, tryRead, writeRecord, type Rec, parseYaml } from './records.ts';
 import { HERO_ID } from './schemas.ts';
 import { clock, isDir, now, pad, skillName, UserError } from './util.ts';
 import * as g from './git.ts';
 import { readReceipts, receiptStatus } from './receipts.ts';
-import { prState } from './github.ts';
+import { prState, publicWarning } from './github.ts';
 
 export const LEASE_MINUTES = 30;
 
 // ---------- local, untracked state (.hero-factory/local.json) ----------
 
 export interface Local {
-  session?: { hero: string; id: string } | null;
+  session?: { hero: string; id: string; claude?: string | null } | null; // claude: the Claude Code session that runs it, once a hook has seen it
   synced?: Record<string, string | null>;
   last_prompt?: string | null;
   nudged?: Record<string, string>;
@@ -140,12 +140,35 @@ export function cmdNew(root: string, id: string, mission: string, opts: { doneWh
     answered_in: null,
   });
   writeRecord(join(dir, 'next.yaml'), { schema: 'next/1', items: [{ text: 'Answer Q-001 (what does done look like?)', who: 'human' }] });
-  const c = g.commitHero(root, id, `hero ${id}: new`);
+  let c: g.CommitResult;
+  let seen = '';
+  try {
+    // a retry lands on a newer tip: if the hero is there now (and is not this call's own commit), another clone created it first
+    c = g.commitHero(root, id, `hero ${id}: new`, (tip) => {
+      seen = tip;
+      const there = g.commitTree(root, tip, id);
+      if (there && there !== g.worktreeTree(root, id)) throw new Raced();
+    });
+  } catch (e) {
+    if (!(e instanceof Raced)) throw e;
+    const stamp = `${id}.conflict-${now().slice(0, 19).replace(/\D/g, '')}`;
+    let keep = join(root, 'missions', stamp);
+    for (let i = 2; existsSync(keep); i++) keep = join(root, 'missions', `${stamp}-${i}`);
+    renameSync(dir, keep);
+    try {
+      g.materialize(root, seen, id);
+    } catch (err) {
+      throw new UserError(`hero ${id} was just created by another session; yours is kept in ${relative(root, keep)}; theirs could not be fetched: ${(err as Error).message}`);
+    }
+    throw new UserError(`hero ${id} was just created by another session; yours is kept in ${relative(root, keep)}; boot ${id} to see theirs`);
+  }
   const l = readLocal(root);
-  (l.synced ??= {})[id] = c.tree;
+  if (c.pushed) (l.synced ??= {})[id] = c.tree;
   writeLocal(root, l);
   const lines = [`Created missions/${id}/ and filed Q-001 (done when). Next: node tools/hero-factory.ts boot ${id} --request "<what the human said>"`];
   lines.push(pushLine(c, unreachable));
+  const pub = publicWarning(root);
+  if (pub) lines.push(pub);
   return lines.join('\n');
 }
 
@@ -250,20 +273,20 @@ export function cmdBoot(root: string, id: string, request: string, opts: { takeO
     }
     unreachable.push(`git push ${g.HEROES()}: ${c.problem}`);
   }
-  writeLocal(root, { ...readLocal(root), session: { hero: id, id: sid }, synced: { ...(readLocal(root).synced ?? {}), [id]: c.tree } });
-  if (!c.pushed && !c.problem) notes.push(`Not pushed (${g.offline() ? 'offline' : 'no origin remote'}).`);
-  return briefing(root, id, { mode: 'WRITING', session: sid, unreachable, notes, request });
+  writeLocal(root, { ...readLocal(root), session: { hero: id, id: sid, claude: process.env.CLAUDE_CODE_SESSION_ID || null }, last_prompt: now(), synced: { ...(readLocal(root).synced ?? {}), [id]: c.tree } });
+  return briefing(root, id, { mode: 'WRITING', session: sid, unreachable, notes, request, localOnly: !c.pushed });
 }
 
 // ---------- the briefing ----------
 
-function briefing(root: string, id: string, o: { mode: 'WRITING' | 'READ-ONLY'; reason?: string; session?: string; unreachable: string[]; notes: string[]; request?: string }): string {
+function briefing(root: string, id: string, o: { mode: 'WRITING' | 'READ-ONLY'; reason?: string; session?: string; unreachable: string[]; notes: string[]; request?: string; localOnly?: boolean }): string {
   const dir = heroDir(root, id);
   const hero = readRecord(join(dir, 'hero.yaml'), 'hero/1');
   const plan = tryRead(join(dir, 'plan.yaml'), 'plan/1') ?? { steps: [] };
   const next = tryRead(join(dir, 'next.yaml'), 'next/1') ?? { items: [] };
   const out: string[] = [];
-  out.push(`# Hero ${id}: ${o.mode}${o.session ? ` as ${o.session}` : ''}`);
+  out.push(`# Hero ${id}: ${o.mode}${o.session ? ` as ${o.session}` : ''}${o.localOnly ? ' (local only: not pushed)' : ''}`);
+  if (o.localOnly) out.push('', 'This lease is only in this clone until a push succeeds: another clone cannot see it. The next turn or boot pushes it.');
   if (o.mode === 'READ-ONLY') out.push('', `**READ-ONLY: ${o.reason}**`);
   out.push('', `**Mission:** ${hero.mission}`, `**Done when:** ${hero.done_when ?? '(not agreed yet: see Q-001)'}`, `**Status:** ${hero.status}`);
   if (hero.repos?.length) out.push(`**Repos:** ${hero.repos.join(', ')}`);
@@ -520,7 +543,7 @@ export function cmdFlush(root: string, id: string | undefined, o: { ifOpen?: boo
 export function cmdList(root: string): string {
   const fp = g.fetchHeroes(root);
   const tip = g.heroesTip(root);
-  const ids = new Set([...g.listHeroesOn(root, tip), ...(isDir(join(root, 'missions')) ? readdirSync(join(root, 'missions')).filter((d) => existsSync(join(root, 'missions', d, 'hero.yaml'))) : [])]);
+  const ids = new Set([...g.listHeroesOn(root, tip), ...(isDir(join(root, 'missions')) ? readdirSync(join(root, 'missions')).filter((d) => HERO_ID.test(d) && existsSync(join(root, 'missions', d, 'hero.yaml'))) : [])]);
   if (!ids.size) return `No heroes yet. Start one with: node tools/hero-factory.ts new <id> "<mission>" --done-when "<proposal>"`;
   const lines = [...ids].sort().map((id) => {
     let status = '';
